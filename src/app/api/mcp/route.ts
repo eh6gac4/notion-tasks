@@ -1,7 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto"
 import { NextResponse } from "next/server"
 import { STATUS_STYLES } from "@/constants/styles"
-import { getTaskStore, type TaskStore } from "@/lib/store"
+import { getDocStore, getTaskStore, type TaskStore } from "@/lib/store"
+import type { Doc, UpdateDocInput } from "@/types/doc"
 import type { Task, TaskStatus, UpdateTaskInput } from "@/types/task"
 
 const statuses = Object.keys(STATUS_STYLES) as TaskStatus[]
@@ -10,6 +11,12 @@ const fields = {
   description: { type: "string", description: "Task body in Markdown" },
   due_date: { type: "string", format: "date", description: "YYYY-MM-DD" },
   status: { type: "string", enum: statuses },
+}
+const docFields = {
+  title: fields.title,
+  body: { type: "string", description: "Document body in Markdown" },
+  tags: { type: "array", items: { type: "string" } },
+  task_ids: { type: "array", items: { type: "string", minLength: 1 }, description: "IDs of related tasks" },
 }
 const idField = { type: "string", minLength: 1 }
 const schema = (properties: Record<string, unknown>, required: string[] = []) => ({
@@ -25,6 +32,24 @@ const toolDefinitions = [
   { name: "create_task", description: "Create a task. Default status is 未着手.", inputSchema: schema(fields, ["title"]) },
   { name: "update_task", description: "Update only the supplied task fields.", inputSchema: schema({ id: idField, ...fields }, ["id"]) },
   { name: "complete_task", description: "Set task status to 完了.", inputSchema: schema({ id: idField }, ["id"]) },
+  {
+    name: "list_docs",
+    description: "List documents. Query searches title and body. Archived documents are excluded by default.",
+    inputSchema: schema({
+      query: { type: "string" },
+      tag: { type: "string" },
+      include_archived: { type: "boolean" },
+      limit: { type: "integer", minimum: 1 },
+    }),
+  },
+  { name: "get_doc", description: "Get a document, its Markdown body, tags and linked task IDs.", inputSchema: schema({ id: idField }, ["id"]) },
+  { name: "create_doc", description: "Create a document.", inputSchema: schema(docFields, ["title"]) },
+  {
+    name: "update_doc",
+    description: "Update supplied document fields. If supplied, task_ids replaces all linked tasks. Pass an empty array to clear all links.",
+    inputSchema: schema({ id: idField, ...docFields }, ["id"]),
+  },
+  { name: "archive_doc", description: "Archive a document.", inputSchema: schema({ id: idField }, ["id"]) },
 ]
 
 class ToolError extends Error {}
@@ -55,6 +80,10 @@ async function serializeTask(store: TaskStore, task: Task) {
   return { ...rest, due_date: due, description: await store.getTaskBlocks(task.id) }
 }
 
+function serializeDoc({ taskIds, ...doc }: Doc) {
+  return { ...doc, task_ids: taskIds }
+}
+
 function validateArguments(name: string, args: unknown): Record<string, unknown> {
   const definition = toolDefinitions.find((tool) => tool.name === name)
   if (!definition) throw new ToolError("Unknown tool")
@@ -63,6 +92,16 @@ function validateArguments(name: string, args: unknown): Record<string, unknown>
     if (!Object.hasOwn(definition.inputSchema.properties, key)) throw new ToolError(`Unknown argument: ${key}`)
     if (key === "limit") {
       if (!Number.isSafeInteger(args[key]) || (args[key] as number) < 1) throw new ToolError("limit must be a positive integer")
+    } else if (key === "include_archived") {
+      if (typeof args[key] !== "boolean") throw new ToolError("include_archived must be a boolean")
+    } else if (key === "tags") {
+      if (!Array.isArray(args[key]) || !args[key].every((tag) => typeof tag === "string")) {
+        throw new ToolError("tags must be an array of strings")
+      }
+    } else if (key === "task_ids") {
+      if (!Array.isArray(args[key]) || !args[key].every((id) => typeof id === "string" && id.trim())) {
+        throw new ToolError("task_ids must be an array of non-empty strings")
+      }
     } else if (typeof args[key] !== "string") {
       throw new ToolError(`${key} must be a string`)
     }
@@ -81,8 +120,41 @@ function validateArguments(name: string, args: unknown): Record<string, unknown>
   return args
 }
 
+function isDocTool(name: string) {
+  return name === "list_docs" || name.endsWith("_doc")
+}
+
+async function callDocTool(name: string, args: Record<string, unknown>) {
+  const store = await getDocStore()
+  if (name === "list_docs") {
+    const docs = await store.listDocs({
+      query: args.query as string | undefined,
+      tag: args.tag as string | undefined,
+      includeArchived: args.include_archived as boolean | undefined,
+    })
+    return docs.slice(0, args.limit as number | undefined).map(serializeDoc)
+  }
+
+  const input: UpdateDocInput = {}
+  if (typeof args.title === "string") input.title = args.title.trim()
+  if (typeof args.body === "string") input.body = args.body
+  if (Array.isArray(args.tags)) input.tags = args.tags
+  if (Array.isArray(args.task_ids)) input.taskIds = args.task_ids.map((id: string) => id.trim())
+  if (name === "create_doc") {
+    return serializeDoc(await store.createDoc({ ...input, title: input.title! }))
+  }
+
+  const id = args.id as string
+  const doc = await store.getDoc(id)
+  if (!doc) throw new ToolError("Document not found")
+  if (name === "get_doc") return serializeDoc(doc)
+  if (name === "archive_doc") return serializeDoc(await store.archiveDoc(id))
+  return serializeDoc(await store.updateDoc(id, input))
+}
+
 async function callTool(name: string, rawArgs: unknown) {
   const args = validateArguments(name, rawArgs)
+  if (isDocTool(name)) return callDocTool(name, args)
   const store = await getTaskStore()
   if (name === "list_tasks") {
     const tasks = await store.getTasks({
@@ -158,7 +230,7 @@ export async function POST(request: Request) {
       } catch (error) {
         // Validation errors are useful to clients; never expose database/binding errors or secrets.
         const message = error instanceof ToolError
-          ? error.message : "Task operation failed"
+          ? error.message : isDocTool(params.name) ? "Document operation failed" : "Task operation failed"
         result = { content: [{ type: "text", text: message }], isError: true }
       }
       break

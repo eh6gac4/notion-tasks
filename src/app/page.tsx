@@ -6,7 +6,7 @@ import { HydrationCheck } from "@/components/HydrationCheck"
 import { Settings } from "@/components/Settings"
 import { parseAdvancedFilter } from "@/constants/filters"
 import { parseSortConfig } from "@/lib/task-sort"
-import { fetchInitialDataAction } from "./actions"
+import { fetchInitialDataAction, getTasksByIdsAction } from "./actions"
 
 export default async function Page({
   searchParams,
@@ -34,6 +34,10 @@ export default async function Page({
   const session = await auth()
   const { tasks, tagOptions, locationOptions } = await fetchInitialDataAction()
 
+  const initialExternalTask = initialTaskId && !tasks.some((task) => task.id === initialTaskId)
+    ? (await getTasksByIdsAction([initialTaskId]))[0]
+    : undefined
+
   return (
     <div className="flex flex-col h-full">
       <header className="sticky top-0 z-20 bg-[var(--bg)] border-b border-[var(--border)] pt-[var(--safe-top)]">
@@ -41,14 +45,17 @@ export default async function Page({
           <h1 className="font-pixel text-sm font-bold text-[var(--accent)] accent-glow-text-sm tracking-widest uppercase">
             ✦ To-do
           </h1>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-3">
+            <Link href="/docs" className="inline-flex items-center h-11 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors">
+              docs
+            </Link>
             <Link href="/recurring" className="inline-flex items-center h-9 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors">
               repeat
             </Link>
             <Link href="/mail" className="inline-flex items-center h-9 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors">
               mail
             </Link>
-            <span className="text-xs text-[var(--text-dim)]">{session?.user?.name}</span>
+            <span className="hidden sm:inline text-xs text-[var(--text-dim)]">{session?.user?.name}</span>
             <Settings />
             <form action={async () => { "use server"; await signOut({ redirectTo: "/login" }) }} className="flex items-center">
               <button
@@ -70,6 +77,7 @@ export default async function Page({
         initialAdvancedFilter={advancedFilter}
         initialSort={initialSort}
         initialTaskId={initialTaskId}
+        initialExternalTask={initialExternalTask}
       />
     </div>
   )

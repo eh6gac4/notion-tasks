@@ -1,3 +1,4 @@
+import type { CreateDocInput, Doc, UpdateDocInput } from "@/types/doc"
 import type {
   CreateTaskInput,
   Task,
@@ -68,4 +69,16 @@ export interface AttachmentReadableStore {
     taskId: string,
     index: number,
   ): Promise<{ data: ArrayBuffer; contentType: string; name: string } | null>
+}
+
+export type ListDocsOptions = { query?: string; tag?: string; includeArchived?: boolean }
+
+export interface DocStore {
+  listDocs(options?: ListDocsOptions): Promise<Doc[]>
+  getDoc(id: string): Promise<Doc | null>
+  createDoc(input: CreateDocInput): Promise<Doc>
+  updateDoc(id: string, input: UpdateDocInput, options?: { linkTaskId?: string }): Promise<Doc>
+  archiveDoc(id: string): Promise<Doc>
+  getDocsForTask(taskId: string): Promise<Doc[]>
+  getTagOptions(): Promise<string[]>
 }
