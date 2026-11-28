@@ -2,7 +2,14 @@ import * as mock from "@/lib/mock-tasks"
 import type { TaskStore } from "./types"
 
 export const mockTaskStore: TaskStore = {
-  async getTasks(options) { return mock.getMockTasks(options?.statuses) },
+  async getTasks(options) {
+    if (options?.includeNullStatus) {
+      return mock.getMockTasks().filter((task) =>
+        task.status === null || !options.statuses || options.statuses.includes(task.status),
+      )
+    }
+    return mock.getMockTasks(options?.statuses)
+  },
   async getTask(id) { return mock.getMockTask(id) ?? null },
   async createTask(input) { return mock.createMockTask(input) },
   async updateTask(id, input) {

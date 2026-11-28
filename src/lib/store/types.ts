@@ -14,7 +14,7 @@ import type {
 
 /** タスクの永続化層。D1 と開発用インメモリで共通の操作を定義する。 */
 export interface TaskStore {
-  getTasks(options?: { statuses?: TaskStatus[] }): Promise<Task[]>
+  getTasks(options?: { statuses?: TaskStatus[]; includeNullStatus?: boolean }): Promise<Task[]>
   getTask(id: string): Promise<Task | null>
   createTask(input: CreateTaskInput): Promise<Task>
   updateTask(id: string, input: UpdateTaskInput): Promise<Task>

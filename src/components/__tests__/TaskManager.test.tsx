@@ -60,6 +60,8 @@ const tasks: Task[] = [
   makeTask({ id: "4", title: "一時中断タスク", status: "一時中断" }),
   makeTask({ id: "5", title: "完了タスク",     status: "完了" }),
   makeTask({ id: "6", title: "中止タスク",     status: "中止" }),
+  makeTask({ id: "7", title: "バックログタスク", status: "バックログ" }),
+  makeTask({ id: "8", title: "対応不要タスク", status: "対応不要" }),
 ]
 
 const NONE = { tags: [], dueDate: "any" as const, priorities: [] }
@@ -73,37 +75,40 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-// status 名で部分一致 (進行中/未着手 をまとめた WIP カラムも拾えるよう *= で)
+// status 名が完全一致する専用カラムを取得する
 function getColumn(status: string) {
-  return document.querySelector(`[data-testid='board-column'][data-status*='${status}']`) as HTMLElement
+  return document.querySelector(`[data-testid='board-column'][data-status='${status}']`) as HTMLElement
 }
 
 describe("TaskManager ボード", () => {
-  it("ボードに 7 カラム描画される (進行中/未着手は1カラムにマージ、バックログは左端)", () => {
+  it("ボードにステータス別の 8 カラムが指定順に描画される", () => {
     render(
       <TaskManager tagOptions={[]} initialAdvancedFilter={NONE} initialSort={DEFAULT_SORT} tasks={tasks} />
     )
     const cols = document.querySelectorAll("[data-testid='board-column']")
-    expect(cols.length).toBe(7)
-    // 各 status が必ずいずれかのカラムに含まれる
-    for (const status of ["バックログ", "未着手", "進行中", "確認中", "一時中断", "完了", "中止", "対応不要"]) {
-      expect(getColumn(status)).toBeInTheDocument()
+    expect(cols.length).toBe(8)
+    const expected = ["バックログ", "未着手", "進行中", "確認中", "一時中断", "完了", "中止", "対応不要"]
+    expect(Array.from(cols, (col) => col.getAttribute("data-status"))).toEqual(expected)
+    expect(Array.from(cols, (col) => col.getAttribute("data-column-key"))).toEqual(
+      ["backlog", "todo", "doing", "review", "pause", "done", "cancel", "skip"]
+    )
+    for (const status of expected) {
+      expect(within(getColumn(status).querySelector("header")!).getByText(status)).toBeInTheDocument()
     }
   })
 
-  it("各タスクは status と一致するカラム内にだけ並ぶ (未着手/進行中は同居)", () => {
+  it("各タスクは status と一致する専用カラム内にだけ並ぶ", () => {
     render(
       <TaskManager tagOptions={[]} initialAdvancedFilter={NONE} initialSort={DEFAULT_SORT} tasks={tasks} />
     )
-    const wip = getColumn("進行中")
-    expect(within(wip).getByText("未着手タスク")).toBeInTheDocument()
-    expect(within(wip).getByText("進行中タスク")).toBeInTheDocument()
-    expect(within(getColumn("完了")).getByText("完了タスク")).toBeInTheDocument()
-    expect(within(getColumn("完了")).queryByText("中止タスク")).not.toBeInTheDocument()
-    expect(within(getColumn("確認中")).queryByText("未着手タスク")).not.toBeInTheDocument()
+    for (const task of tasks) {
+      const item = screen.getByText(task.title)
+      expect(item.closest("[data-testid='board-column']")).toBe(getColumn(task.status!))
+      expect(screen.getAllByText(task.title)).toHaveLength(1)
+    }
   })
 
-  it("WIP カラム内では 進行中 タスクが 未着手 タスクより上に並ぶ", () => {
+  it("未着手と進行中のタスクが混在していても別カラムに分かれる", () => {
     const ordered = [
       makeTask({ id: "t1", title: "未着手1", status: "未着手" }),
       makeTask({ id: "t2", title: "進行中1", status: "進行中" }),
@@ -113,13 +118,11 @@ describe("TaskManager ボード", () => {
     render(
       <TaskManager tagOptions={[]} initialAdvancedFilter={NONE} initialSort={DEFAULT_SORT} tasks={ordered} />
     )
-    const wip = getColumn("進行中")
-    const items = within(wip).getAllByTestId("task-item")
-    const statuses = items.map((el) => el.getAttribute("data-status"))
-    // 全 進行中 タスクが先頭から並び、その後 未着手 タスク
-    const firstNotDoing = statuses.findIndex((s) => s !== "進行中")
-    const lastDoing = statuses.lastIndexOf("進行中")
-    expect(lastDoing).toBeLessThan(firstNotDoing === -1 ? statuses.length : firstNotDoing)
+    for (const status of ["未着手", "進行中"]) {
+      const items = within(getColumn(status)).getAllByTestId("task-item")
+      expect(items).toHaveLength(2)
+      expect(items.map((el) => el.getAttribute("data-status"))).toEqual([status, status])
+    }
   })
 
   it("status が null のタスクはどのカラムにも入らない", () => {
@@ -130,8 +133,9 @@ describe("TaskManager ボード", () => {
     expect(screen.queryByText("ステータス不明")).not.toBeInTheDocument()
   })
 
-  it("WIP カラムヘッダには 未着手+進行中 の合計件数が出る", () => {
+  it("各カラムヘッダにはそのステータスのみの件数が出る", () => {
     const repeat = [
+      ...tasks,
       makeTask({ id: "a", title: "A", status: "未着手" }),
       makeTask({ id: "b", title: "B", status: "未着手" }),
       makeTask({ id: "c", title: "C", status: "進行中" }),
@@ -139,7 +143,11 @@ describe("TaskManager ボード", () => {
     render(
       <TaskManager tagOptions={[]} initialAdvancedFilter={NONE} initialSort={DEFAULT_SORT} tasks={repeat} />
     )
-    expect(within(getColumn("進行中")).getByText("3")).toBeInTheDocument()
+    for (const task of tasks) {
+      const header = getColumn(task.status!).querySelector("header")!
+      const count = repeat.filter((item) => item.status === task.status).length
+      expect(within(header).getByText(String(count))).toBeInTheDocument()
+    }
   })
 })
 
@@ -153,9 +161,9 @@ describe("インクリメンタルサーチ", () => {
       <TaskManager tagOptions={[]} initialAdvancedFilter={NONE} initialSort={DEFAULT_SORT} tasks={tasks} />
     )
     fireEvent.change(getSearchInput(), { target: { value: "進行中" } })
-    const wip = getColumn("進行中")
-    expect(within(wip).getByText("進行中タスク")).toBeInTheDocument()
-    expect(within(wip).queryByText("未着手タスク")).not.toBeInTheDocument()
+    const doing = getColumn("進行中")
+    expect(within(doing).getByText("進行中タスク")).toBeInTheDocument()
+    expect(within(getColumn("未着手")).queryByText("未着手タスク")).not.toBeInTheDocument()
   })
 
   it("大文字小文字を無視して検索する", () => {
@@ -167,9 +175,9 @@ describe("インクリメンタルサーチ", () => {
       <TaskManager tagOptions={[]} initialAdvancedFilter={NONE} initialSort={DEFAULT_SORT} tasks={englishTasks} />
     )
     fireEvent.change(getSearchInput(), { target: { value: "refactor" } })
-    const wip = getColumn("進行中")
-    expect(within(wip).getByText("Refactor API")).toBeInTheDocument()
-    expect(within(wip).queryByText("Write Tests")).not.toBeInTheDocument()
+    const doing = getColumn("進行中")
+    expect(within(doing).getByText("Refactor API")).toBeInTheDocument()
+    expect(within(getColumn("未着手")).queryByText("Write Tests")).not.toBeInTheDocument()
   })
 
   it("マッチが無いカラムは NO MATCH を表示する", () => {

@@ -92,15 +92,15 @@ export class D1TaskStore implements TaskStore, AttachmentReadableStore {
 
   // --- 読み取り ---
 
-  async getTasks(options?: { statuses?: TaskStatus[] }): Promise<Task[]> {
+  async getTasks(options?: { statuses?: TaskStatus[]; includeNullStatus?: boolean }): Promise<Task[]> {
     const statuses = options?.statuses ?? INITIAL_STATUSES
-    if (statuses.length === 0) return []
+    if (statuses.length === 0 && !options?.includeNullStatus) return []
 
     const priorityRank = PRIORITY_ORDER.map((p, i) => `WHEN '${p}' THEN ${i}`).join(" ")
     const rows = await this.db
       .prepare(
         `SELECT * FROM tasks
-         WHERE status IN (${placeholders(statuses.length)})
+         WHERE (status IN (${placeholders(statuses.length)})${options?.includeNullStatus ? " OR status IS NULL" : ""})
          ORDER BY CASE priority ${priorityRank} ELSE ${PRIORITY_ORDER.length} END,
                   due IS NULL, due ASC,
                   created_time ASC`,
