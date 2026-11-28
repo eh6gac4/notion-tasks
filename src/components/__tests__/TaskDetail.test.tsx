@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { TaskDetail } from "@/components/TaskDetail"
 import { updateTaskAction, getTaskBlocksAction, updateTaskBlocksAction, getTasksByIdsAction } from "@/app/actions"
 import type { Task } from "@/types/task"
+import { createDocAction, findDocsToLinkAction, getDocsForTaskAction, linkDocToTaskAction } from "@/app/docs/actions"
 
 const TAG_OPTIONS = ["Network", "Blog", "Operation", "Finance", "Tech", "買い物🛍️"]
 
@@ -13,9 +14,19 @@ vi.mock("@/app/actions", () => ({
   getTasksByIdsAction: vi.fn().mockResolvedValue([]),
 }))
 
+const { push } = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }))
+vi.mock("@/app/docs/actions", () => ({
+  createDocAction: vi.fn(),
+  findDocsToLinkAction: vi.fn(),
+  getDocsForTaskAction: vi.fn(),
+  linkDocToTaskAction: vi.fn(),
+}))
+
 // requestAnimationFrame を同期実行してアニメーション初期化を完了させる
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getDocsForTaskAction).mockResolvedValue([])
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
     cb(0)
     return 0
@@ -942,5 +953,36 @@ describe("TaskDetail 添付ファイルのアップロード", () => {
     expect(selectFiles([])).toBeEnabled()
     expect(fetchMock).not.toHaveBeenCalled()
     expect(screen.queryByText(/アップロード中…/)).not.toBeInTheDocument()
+  })
+})
+
+describe("TaskDetail ドキュメント", () => {
+  it("lists existing links and links a document selected from search results", async () => {
+    const existing = { id: "existing", title: "リンク済み" }
+    const candidate = { id: "candidate", title: "作業メモ" }
+    vi.mocked(getDocsForTaskAction).mockResolvedValue([existing])
+    vi.mocked(findDocsToLinkAction).mockResolvedValue([candidate])
+    vi.mocked(linkDocToTaskAction).mockResolvedValue(candidate)
+
+    render(<TaskDetail task={makeTask()} tagOptions={[]} onClose={() => {}} />)
+    expect(await screen.findByRole("link", { name: existing.title })).toHaveAttribute("href", "/docs/existing")
+    fireEvent.click(screen.getByRole("button", { name: "既存ドキュメントをリンク" }))
+    fireEvent.change(await screen.findByRole("searchbox", { name: "リンクするドキュメントを検索" }), { target: { value: "メモ" } })
+    fireEvent.click(screen.getByRole("button", { name: "検索" }))
+    await waitFor(() => expect(findDocsToLinkAction).toHaveBeenCalledWith("t1", "メモ"))
+    fireEvent.click(await screen.findByRole("button", { name: candidate.title }))
+    expect(await screen.findByRole("link", { name: candidate.title })).toHaveAttribute("href", "/docs/candidate")
+    expect(linkDocToTaskAction).toHaveBeenCalledWith(candidate.id, "t1")
+  })
+
+  it("creates a linked document and opens it in edit mode", async () => {
+    vi.mocked(createDocAction).mockResolvedValue({
+      id: "new-doc", title: "無題", body: "", parentId: null, tags: [], taskIds: ["t1"],
+      archived: false, createdTime: "", lastEditedTime: "",
+    })
+    render(<TaskDetail task={makeTask()} tagOptions={[]} onClose={() => {}} />)
+    fireEvent.click(screen.getByRole("button", { name: "新規ドキュメント" }))
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/docs/new-doc?edit=1"))
+    expect(createDocAction).toHaveBeenCalledWith({ title: "無題", taskIds: ["t1"] })
   })
 })

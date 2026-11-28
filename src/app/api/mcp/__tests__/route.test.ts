@@ -56,14 +56,22 @@ describe("MCP route", () => {
     expect((await rpc("ping")).result).toEqual({})
   })
 
-  it("lists the five tools and snake_case schemas", async () => {
+  it("lists task and document tools with snake_case schemas", async () => {
     const { result } = await rpc("tools/list")
     expect(result.tools.map((tool: { name: string }) => tool.name)).toEqual([
       "list_tasks", "get_task", "create_task", "update_task", "complete_task",
+      "list_docs", "get_doc", "create_doc", "update_doc", "archive_doc",
     ])
     expect(result.tools[2].inputSchema.required).toEqual(["title"])
     expect(result.tools[2].inputSchema.properties).toHaveProperty("due_date")
     expect(result.tools[2].inputSchema.properties.status.enum).toContain("アーカイブ済み")
+    expect(result.tools[5].inputSchema.properties.include_archived).toEqual({ type: "boolean" })
+    expect(result.tools[7].inputSchema.properties.tags).toEqual({ type: "array", items: { type: "string" } })
+    for (const { inputSchema } of result.tools.slice(7, 9)) {
+      expect(inputSchema.properties.task_ids).toMatchObject({ type: "array", items: { type: "string", minLength: 1 } })
+      expect(inputSchema.properties).not.toHaveProperty("task_id")
+      expect(inputSchema.required).not.toContain("task_ids")
+    }
   })
 
   it.each(["memory", "D1"])("creates, lists, updates and completes tasks through %s", async (backend) => {
@@ -82,6 +90,72 @@ describe("MCP route", () => {
     expect(completed.status).toBe("完了")
     expect(await call("list_tasks", { query: "MCP task" })).toEqual([])
     expect(await call("list_tasks", { status: "完了", query: "MCP task" })).toEqual([completed])
+  })
+
+
+  it.each(["memory", "D1"])("creates, lists, gets, updates and archives documents through %s", async (backend) => {
+    if (backend === "D1") {
+      isDevMode.mockReturnValue(false)
+      getContext.mockReturnValue({ env: { DB: createFakeD1() } })
+    }
+    const task = await call("create_task", { title: "Doc task" })
+    const otherTask = await call("create_task", { title: "Another doc task" })
+    const newTask = await call("create_task", { title: "New doc task" })
+    const doc = await call("create_doc", {
+      title: `  MCP doc ${backend}  `, body: "unique-body-100%_needle", tags: ["guide"], task_ids: [task.id, otherTask.id],
+    })
+    expect(doc).toMatchObject({
+      title: `MCP doc ${backend}`, body: "unique-body-100%_needle", tags: ["guide"], task_ids: [task.id, otherTask.id].sort(), archived: false,
+    })
+    expect(doc).not.toHaveProperty("taskIds")
+    expect(await call("get_doc", { id: doc.id })).toEqual(doc)
+    expect(await call("list_docs", { query: "BODY-100%_NEEDLE", tag: "guide", limit: 1 })).toEqual([doc])
+    expect(await call("list_docs", { query: "BODY-100%_NEEDLE", tag: "missing" })).toEqual([])
+    expect(await call("list_docs", { query: "BODY-100%__NEEDLE" })).toEqual([])
+
+    const updated = await call("update_doc", { id: doc.id, body: "updated", tags: [] })
+    expect(updated).toMatchObject({ title: doc.title, body: "updated", tags: [], task_ids: doc.task_ids })
+    const replaced = await call("update_doc", { id: doc.id, task_ids: [otherTask.id, newTask.id] })
+    expect(replaced.task_ids).toEqual([otherTask.id, newTask.id].sort())
+    expect(await call("get_doc", { id: doc.id })).toEqual(replaced)
+    const invalid = await rpc("tools/call", {
+      name: "update_doc", arguments: { id: doc.id, title: "Should roll back", task_ids: [task.id, "missing"] },
+    })
+    expect(invalid.result.isError).toBe(true)
+    expect(await call("get_doc", { id: doc.id })).toEqual(replaced)
+    const cleared = await call("update_doc", { id: doc.id, task_ids: [] })
+    expect(cleared.task_ids).toEqual([])
+
+    const archived = await call("archive_doc", { id: doc.id })
+    expect(archived.archived).toBe(true)
+    expect(archived.task_ids).toEqual([])
+    expect(await call("get_doc", { id: doc.id })).toEqual(archived)
+    expect(await call("list_docs", { query: doc.title, include_archived: false })).toEqual([])
+    expect(await call("list_docs", { query: doc.title, include_archived: true })).toEqual([archived])
+  })
+
+  it.each([
+    { taskIds: "mock-1" },
+    { taskIds: null },
+    { taskIds: ["mock-1", 1] },
+    { taskIds: [""] },
+    { taskIds: ["  "] },
+  ])("rejects invalid document task_ids $taskIds", async ({ taskIds }) => {
+    for (const [name, args] of [
+      ["create_doc", { title: "Doc" }],
+      ["update_doc", { id: "mock-doc-1" }],
+    ] as const) {
+      const { result } = await rpc("tools/call", { name, arguments: { ...args, task_ids: taskIds } })
+      expect(result.isError).toBe(true)
+      expect(result.content[0]).toEqual({
+        type: "text", text: "task_ids must be an array of non-empty strings",
+      })
+    }
+  })
+
+  it("requires a Bearer token for document tools", async () => {
+    const body = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_docs" } }
+    expect((await POST(request(body, null))).status).toBe(401)
   })
 
   it("includes null status in D1 without changing default store filtering", async () => {
@@ -109,6 +183,12 @@ describe("MCP route", () => {
     ["get_task", { id: "missing" }],
     ["list_tasks", { limit: 0 }],
     ["list_tasks", { query: 1 }],
+    ["list_docs", { include_archived: "true" }],
+    ["create_doc", { title: "x", tags: ["valid", 1] }],
+    ["create_doc", { title: "x", tags: "guide" }],
+    ["create_doc", { title: "x", task_id: "mock-1" }],
+    ["create_doc", { body: "Missing title" }],
+    ["get_doc", { id: "missing" }],
     ["unknown_tool", {}],
   ])("returns tool errors for %s %j", async (name, args) => {
     const { result } = await rpc("tools/call", { name, arguments: args })

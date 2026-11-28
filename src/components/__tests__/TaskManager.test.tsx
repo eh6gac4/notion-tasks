@@ -12,6 +12,8 @@ vi.mock("@/app/actions", () => ({
   getTasksByIdsAction: vi.fn().mockResolvedValue([]),
 }))
 
+vi.mock("@/app/docs/actions", () => ({ getDocsForTaskAction: vi.fn().mockResolvedValue([]) }))
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }))

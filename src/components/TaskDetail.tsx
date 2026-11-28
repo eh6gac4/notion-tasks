@@ -8,6 +8,7 @@ import { downscaleImageFile } from "@/lib/image-downscale"
 import { STATUS_OPTIONS, STATUS_STYLES, STATUS_ACCENT } from "@/constants/styles"
 import { TaskFormSheet } from "./TaskFormSheet"
 import { TaskPickerModal } from "./TaskPickerModal"
+import { TaskDocsSection } from "./TaskDocsSection"
 import { MarkdownPreview } from "./MarkdownPreview"
 import { MailViewer } from "./MailViewer"
 import { parseDue, buildDue, snapTimeTo5Min, formatDueShort } from "@/lib/due-date"
@@ -670,6 +671,8 @@ export function TaskDetail({ task, tagOptions, locationOptions = [], allTasks = 
             </Row>
           </div>
         </div>
+
+        <TaskDocsSection key={task.id} taskId={task.id} />
 
         {/* 本文 */}
         <div className="mt-4">

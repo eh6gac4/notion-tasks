@@ -23,6 +23,7 @@ export function TaskManager({
   initialAdvancedFilter,
   initialSort,
   initialTaskId,
+  initialExternalTask,
 }: {
   tasks?: Task[]
   tagOptions?: string[]
@@ -30,6 +31,7 @@ export function TaskManager({
   initialAdvancedFilter: AdvancedFilter
   initialSort: SortConfig
   initialTaskId?: string | null
+  initialExternalTask?: Task
 }) {
   const [tasks, setTasks] = useState<Task[]>(seedTasks ?? [])
   const [tagOptions, setTagOptions] = useState<string[]>(seedTagOptions ?? [])
@@ -44,7 +46,7 @@ export function TaskManager({
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initialTaskId ?? null)
   // 完了/中止は BoardColumn 内で lazy fetch されるため、親 tasks に存在しない。
   // 選択時に Task オブジェクトを直接受け取って fallback として保持する。
-  const [externalSelectedTask, setExternalSelectedTask] = useState<Task | null>(null)
+  const [externalSelectedTask, setExternalSelectedTask] = useState<Task | null>(initialExternalTask ?? null)
   const [searchQuery, setSearchQuery] = useState("")
   // lazy fetch カラム (完了/中止/対応不要/バックログ) は親 tasks に含まれないため、
   // refresh() で親を再取得しても列の中身が更新されない。世代カウンタを配って
