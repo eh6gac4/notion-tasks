@@ -28,14 +28,14 @@ test.describe("ボード", () => {
       }
     })
 
-    test("ボードに 7 カラムが描画される (進行中/未着手 はマージ、バックログは左端)", async () => {
-      // 各 status 名が必ずいずれかのカラムに含まれる (進行中/未着手 は同一カラム)
+    test("ボードに 8 カラムが描画される (各ステータスが独立、バックログは左端)", async () => {
+      // 各 status に専用カラムがある
       const expected = ["バックログ", "未着手", "進行中", "確認中", "一時中断", "完了", "中止", "対応不要"]
       for (const status of expected) {
         await expect(page.locator(COLUMN(status)).first()).toBeVisible()
       }
       const count = await page.locator("[data-testid='board-column']").count()
-      expect(count).toBe(7)
+      expect(count).toBe(8)
     })
 
     test("少なくとも1つのタスクが描画される", async () => {
@@ -175,9 +175,9 @@ test.describe("ボード", () => {
     })
 
     test("カードの ⋮ → ステータス変更で他カラムへ移動する", async ({ page }) => {
-      // 進行中/未着手は同一カラムなので、別カラムへの遷移を 確認中 で検証する
-      const wipCol = page.locator(COLUMN("未着手"))
-      const card = wipCol.locator(TASK_ITEM).first()
+      // 未着手から確認中への変更で、別カラムへの移動を検証する
+      const todoCol = page.locator(COLUMN("未着手"))
+      const card = todoCol.locator(TASK_ITEM).first()
       const title = await card.locator("[data-testid='task-title']").innerText()
       expect(title.length).toBeGreaterThan(0)
 
@@ -193,7 +193,7 @@ test.describe("ボード", () => {
 
       // 同名のカードが「確認中」カラムに移動していることを確認
       await expect(cardByTitle(page.locator(COLUMN("確認中")))).toHaveCount(1, { timeout: 5_000 })
-      await expect(cardByTitle(wipCol)).toHaveCount(0, { timeout: 5_000 })
+      await expect(cardByTitle(todoCol)).toHaveCount(0, { timeout: 5_000 })
     })
   })
 })

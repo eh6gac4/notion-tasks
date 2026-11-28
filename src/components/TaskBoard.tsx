@@ -8,24 +8,25 @@ export type ColumnSpec = {
   key: string
   statuses: TaskStatus[]
   title: string
-  // ヘッダのドット色に使うステータス。複数 status を束ねるカラムでは代表色。
+  // ヘッダのドット色に使う、そのカラムのステータス。
   accentStatus: TaskStatus
 }
 
-// 進行中・未着手は同じカラムにまとめて表示する (進行中が上)。
+// 各ステータスを独立したカラムに表示する。未着手の右に進行中を置く。
 // バックログは left-most。「未着手にする前の待機列」のメンタルモデルで Kanban 流の左→右進行に合わせる。
-// 起動時の初期スクロール位置は WIP カラム (進行中/未着手) に合わせる: バックログは
+// 起動時の初期スクロール位置は未着手カラムに合わせる: バックログは
 // 退避用で初期ロード対象外のため、可視領域から外して不要な lazy fetch を避ける狙いも兼ねる。
 const COLUMNS: ColumnSpec[] = [
   { key: "backlog", statuses: ["バックログ"],         title: "バックログ",         accentStatus: "バックログ" },
-  { key: "wip",     statuses: ["進行中", "未着手"],   title: "進行中 / 未着手",    accentStatus: "進行中" },
+  { key: "todo",    statuses: ["未着手"],             title: "未着手",             accentStatus: "未着手" },
+  { key: "doing",   statuses: ["進行中"],             title: "進行中",             accentStatus: "進行中" },
   { key: "review",  statuses: ["確認中"],             title: "確認中",             accentStatus: "確認中" },
   { key: "pause",   statuses: ["一時中断"],           title: "一時中断",           accentStatus: "一時中断" },
   { key: "done",    statuses: ["完了"],               title: "完了",               accentStatus: "完了" },
   { key: "cancel",  statuses: ["中止"],               title: "中止",               accentStatus: "中止" },
   { key: "skip",    statuses: ["対応不要"],           title: "対応不要",           accentStatus: "対応不要" },
 ]
-const INITIAL_FOCUS_COLUMN_KEY = "wip"
+const INITIAL_FOCUS_COLUMN_KEY = "todo"
 
 export const TaskBoard = forwardRef<
   HTMLDivElement,
@@ -50,8 +51,8 @@ export const TaskBoard = forwardRef<
     [ref],
   )
 
-  // 起動時のスクロール位置を WIP カラムに合わせる。バックログは左端だが「退避列」で、
-  // 開いた直後にユーザーが見たいのは進行中/未着手のため。paint 前に scrollLeft を当てて
+  // 起動時のスクロール位置を未着手カラムに合わせる。バックログは左端だが「退避列」で、
+  // 開いた直後は未着手から作業の進行順に確認できるようにする。paint 前に scrollLeft を当てて
   // 一瞬左端 (バックログ) が見えるチラつきを防ぐ。
   // ただし viewport が広く maxScroll < バックログ幅 のときは scrollLeft がクランプされて
   // バックログが左端で半分だけ見える「見切れ」状態になる。その場合は scroll を当てず
