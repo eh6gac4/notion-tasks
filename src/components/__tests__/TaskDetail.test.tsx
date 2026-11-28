@@ -844,3 +844,103 @@ describe("TaskDetail 親タスク変更", () => {
     expect(screen.queryByTestId("parent-picker-clear")).not.toBeInTheDocument()
   })
 })
+
+describe("TaskDetail 添付ファイルのアップロード", () => {
+  const firstAttachment = { name: "first.txt", url: "/api/file/t1/0", isImage: false }
+  const secondAttachment = { name: "second.txt", url: "/api/file/t1/1", isImage: false }
+
+  function selectFiles(names: string[]) {
+    const { container } = render(<TaskDetail tagOptions={TAG_OPTIONS} task={makeTask({})} onClose={() => {}} />)
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    expect(input).toHaveAttribute("multiple")
+    expect(input).toHaveAttribute("accept", "*/*")
+    fireEvent.change(input, { target: { files: names.map(name => new File([name], name, { type: "text/plain" })) } })
+    expect(input.value).toBe("")
+    return screen.getByRole("button", { name: "追加" })
+  }
+
+  it("2ファイルを順番にPOSTし、完了した添付と進捗を逐次表示する", async () => {
+    const first = deferred<Response>()
+    const firstBody = deferred<{ attachments: typeof firstAttachment[] }>()
+    const second = deferred<Response>()
+    const fetchMock = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    vi.stubGlobal("fetch", fetchMock)
+    const button = selectFiles(["first.txt", "second.txt"])
+
+    expect(button).toBeDisabled()
+    expect(screen.getByText("アップロード中… 0 / 2")).toBeInTheDocument()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/tasks/t1/attachments")
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST")
+    expect(fetchMock.mock.calls[0][1].body.get("file").name).toBe("first.txt")
+
+    await act(async () => first.resolve({ ok: true, json: () => firstBody.promise } as Response))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await act(async () => firstBody.resolve({ attachments: [firstAttachment] }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole("link", { name: /first\.txt/ })).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: /second\.txt/ })).not.toBeInTheDocument()
+    expect(screen.getByText("アップロード中… 1 / 2")).toBeInTheDocument()
+    expect(button).toBeDisabled()
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/tasks/t1/attachments")
+    expect(fetchMock.mock.calls[1][1].method).toBe("POST")
+    expect(fetchMock.mock.calls[1][1].body.get("file").name).toBe("second.txt")
+
+    await act(async () => second.resolve({ ok: true, json: async () => ({ attachments: [firstAttachment, secondAttachment] }) } as Response))
+    expect(screen.getByRole("link", { name: /first\.txt/ })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /second\.txt/ })).toBeInTheDocument()
+    expect(button).toBeEnabled()
+    expect(screen.queryByText(/アップロード中…/)).not.toBeInTheDocument()
+  })
+
+  it.each(["server", "network"])("最初のファイルの%sエラー後も次を送信し、ファイル名と理由を表示する", async (kind) => {
+    const second = deferred<Response>()
+    const fetchMock = vi.fn()
+    const reason = kind === "server" ? "ファイルが大きすぎます" : "通信エラーでアップロードできませんでした。電波の良い場所で再試行してください"
+    if (kind === "server") {
+      fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: reason }) })
+    } else {
+      fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    }
+    fetchMock.mockReturnValueOnce(second.promise)
+    vi.stubGlobal("fetch", fetchMock)
+    const button = selectFiles(["first.txt", "second.txt"])
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(fetchMock.mock.calls[1][1].body.get("file").name).toBe("second.txt")
+    expect(screen.getByText("アップロード中… 1 / 2")).toBeInTheDocument()
+    expect(button).toBeDisabled()
+    await act(async () => second.resolve({ ok: true, json: async () => ({ attachments: [secondAttachment] }) } as Response))
+    expect(screen.getByRole("link", { name: /second\.txt/ })).toBeInTheDocument()
+    expect(screen.getByText(`1件のファイルがアップロードできませんでした: first.txt（${reason}）`)).toBeInTheDocument()
+    expect(button).toBeEnabled()
+    expect(screen.queryByText(/アップロード中…/)).not.toBeInTheDocument()
+  })
+
+  it("複数の失敗をまとめて表示する", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: "容量超過" }) })
+    vi.stubGlobal("fetch", fetchMock)
+    selectFiles(["first.txt", "second.txt"])
+    expect(await screen.findByText("2件のファイルがアップロードできませんでした: first.txt（容量超過）, second.txt（容量超過）")).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("単一ファイルでは件数を表示せず、終了後に追加ボタンを戻す", async () => {
+    const response = deferred<Response>()
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(response.promise))
+    const button = selectFiles(["first.txt"])
+    expect(button).toBeDisabled()
+    expect(screen.queryByText(/アップロード中…/)).not.toBeInTheDocument()
+    await act(async () => response.resolve({ ok: true, json: async () => ({ attachments: [firstAttachment] }) } as Response))
+    expect(screen.getByRole("link", { name: /first\.txt/ })).toBeInTheDocument()
+    expect(button).toBeEnabled()
+  })
+
+  it("選択が空の場合は送信しない", () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    expect(selectFiles([])).toBeEnabled()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.queryByText(/アップロード中…/)).not.toBeInTheDocument()
+  })
+})

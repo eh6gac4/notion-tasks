@@ -3,7 +3,8 @@
 import { useSwipeBack } from "@/hooks/useSwipeBack"
 import { useTransition, useState, useEffect, useRef, useMemo, type CSSProperties } from "react"
 import type { Task, TaskAttachment, TaskComment, TaskStatus, TaskPriority } from "@/types/task"
-import { updateTaskAction, getTaskBlocksAction, updateTaskBlocksAction, getTaskCommentsAction, createTaskCommentAction, getTasksByIdsAction, uploadTaskAttachmentAction, removeTaskAttachmentAction } from "@/app/actions"
+import { updateTaskAction, getTaskBlocksAction, updateTaskBlocksAction, getTaskCommentsAction, createTaskCommentAction, getTasksByIdsAction, removeTaskAttachmentAction } from "@/app/actions"
+import { downscaleImageFile } from "@/lib/image-downscale"
 import { STATUS_OPTIONS, STATUS_STYLES, STATUS_ACCENT } from "@/constants/styles"
 import { TaskFormSheet } from "./TaskFormSheet"
 import { TaskPickerModal } from "./TaskPickerModal"
@@ -119,6 +120,7 @@ export function TaskDetail({ task, tagOptions, locationOptions = [], allTasks = 
 
   const [attachments, setAttachments] = useState<TaskAttachment[]>(task.attachments ?? [])
   const [isUploading, setIsUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<{ done: number, total: number } | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [isDeletingIndex, setIsDeletingIndex] = useState<number | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -374,20 +376,44 @@ export function TaskDetail({ task, tagOptions, locationOptions = [], allTasks = 
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
+    const files = Array.from(e.target.files ?? [])
+    if (files.length === 0) return
     e.target.value = ""
     setUploadError(null)
     setIsUploading(true)
+    setUploadProgress({ done: 0, total: files.length })
+    const failures: string[] = []
     try {
-      const fd = new FormData()
-      fd.append("file", file)
-      const updated = await uploadTaskAttachmentAction(task.id, fd)
-      setAttachments(updated)
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "アップロードに失敗しました")
+      // Upload sequentially so the server preserves selection order in sort_order.
+      for (const [index, file] of files.entries()) {
+        try {
+          const fd = new FormData()
+          fd.append("file", await downscaleImageFile(file))
+          const res = await fetch(`/api/tasks/${task.id}/attachments`, {
+            method: "POST",
+            body: fd,
+          }).catch((err: unknown) => {
+            if (err instanceof TypeError) {
+              throw new Error("通信エラーでアップロードできませんでした。電波の良い場所で再試行してください")
+            }
+            throw err
+          })
+          const body = await res.json().catch(() => null)
+          if (!res.ok || !body) throw new Error(body?.error ?? "アップロードに失敗しました。ページを再読み込みして再試行してください")
+          setAttachments(body.attachments)
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "アップロードに失敗しました"
+          failures.push(`${file.name}（${message}）`)
+        } finally {
+          setUploadProgress({ done: index + 1, total: files.length })
+        }
+      }
+      if (failures.length > 0) {
+        setUploadError(`${failures.length}件のファイルがアップロードできませんでした: ${failures.join(", ")}`)
+      }
     } finally {
       setIsUploading(false)
+      setUploadProgress(null)
     }
   }
 
@@ -722,6 +748,7 @@ export function TaskDetail({ task, tagOptions, locationOptions = [], allTasks = 
             ref={fileInputRef}
             type="file"
             accept="*/*"
+            multiple
             className="hidden"
             onChange={handleFileChange}
           />
@@ -743,8 +770,13 @@ export function TaskDetail({ task, tagOptions, locationOptions = [], allTasks = 
           </div>
 
           {isUploading && (
-            <div className="flex justify-center py-4">
+            <div className="flex items-center justify-center gap-2 py-4">
               <div className="w-5 h-5 rounded-none border-2 border-[var(--border-strong)] border-t-[var(--accent)] animate-spin" />
+              {uploadProgress && uploadProgress.total > 1 && (
+                <span role="status" className="text-xs text-[var(--text-faint)]">
+                  アップロード中… {uploadProgress.done} / {uploadProgress.total}
+                </span>
+              )}
             </div>
           )}
 
