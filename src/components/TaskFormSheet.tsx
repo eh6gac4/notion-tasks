@@ -34,6 +34,7 @@ export function TaskFormSheet({
   onClose,
   tagOptions,
   locationOptions = [],
+  initialDueDate,
   parentTaskId,
   prevTaskId,
   nextTaskId,
@@ -45,6 +46,7 @@ export function TaskFormSheet({
   onClose: () => void
   tagOptions: string[]
   locationOptions?: string[]
+  initialDueDate?: string
   parentTaskId?: string
   prevTaskId?: string
   nextTaskId?: string
@@ -54,11 +56,19 @@ export function TaskFormSheet({
 }) {
   const swipeBackRef = useSwipeBack<HTMLDivElement>({ onBack: handleClose, disabled: !open, pcBreakpoint: 1024 })
   const [selectedTags, setSelectedTags] = useState<string[]>([])
-  const [dueDate, setDueDate] = useState("")
+  const prefill = open ? initialDueDate : undefined
+  const [previousPrefill, setPreviousPrefill] = useState(prefill)
+  const [dueDate, setDueDate] = useState(prefill ?? "")
   const [dueTime, setDueTime] = useState("")
   const [, startTransition] = useTransition()
   const formRef = useRef<HTMLFormElement>(null)
   const refreshTasks = useTasksRefresh()
+
+  if (previousPrefill !== prefill) {
+    setPreviousPrefill(prefill)
+    setDueDate(prefill ?? "")
+    setDueTime("")
+  }
 
   useEffect(() => {
     if (!open) return
