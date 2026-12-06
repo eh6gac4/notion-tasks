@@ -3,7 +3,17 @@
 import { startTransition, useCallback, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react"
 import { updateTaskAction } from "@/app/actions"
 import { fetchCalendarDataAction } from "@/app/calendar/actions"
-import { formatMonthLabel, getMonthDates, getWeekDates, groupTasksByDate, shiftDueDate, shiftMonth, shiftWeek } from "@/lib/calendar"
+import {
+  formatMonthLabel,
+  getMonthDates,
+  getWeekDates,
+  groupTasksByDate,
+  mondayFirstWeekdayIndex,
+  rotateDatesStartingAt,
+  shiftDueDate,
+  shiftMonth,
+  shiftWeek,
+} from "@/lib/calendar"
 import { formatDueShort, isOverdue, parseDue } from "@/lib/due-date"
 import { todayInTokyo } from "@/lib/recurrence"
 import type { Task } from "@/types/task"
@@ -68,7 +78,9 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
   const { tasks, tagOptions, locationOptions } = data
   const activeTask = tasks.find((task) => task.id === selectedTask?.id) ?? selectedTask
   const isMonth = view === "month"
-  const dates = isMonth ? getMonthDates(date) : getWeekDates(date)
+  const weekDates = isMonth ? [] : getWeekDates(date)
+  const dates = isMonth ? getMonthDates(date) : rotateDatesStartingAt(weekDates, today)
+  const headerWeekdays = isMonth ? WEEKDAYS.map((_, index) => index) : dates.map(mondayFirstWeekdayIndex)
   const tasksByDate = useMemo(() => {
     if (!hydrated) return new Map<string, Task[]>()
     return groupTasksByDate(tasks
@@ -173,7 +185,7 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
             <button type="button" className={`${TOOLBAR_BUTTON} border-l-0 aria-pressed:bg-[var(--accent-soft)]`} aria-pressed={!isMonth} onClick={() => setView("week")}>週</button>
           </div>
           <h2 className="w-full text-sm text-[var(--text)] sm:order-first sm:w-auto" aria-live="polite">
-            {isMonth ? formatMonthLabel(date) : formatWeekLabel(dates)}
+            {isMonth ? formatMonthLabel(date) : formatWeekLabel(weekDates)}
           </h2>
         </div>
 
@@ -185,19 +197,19 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
 
         <div className="min-h-0 flex-1 overflow-y-auto pb-[var(--safe-bottom)]">
           <div className={`grid grid-cols-7 border-b border-[var(--border)] bg-[var(--bg)] ${isMonth ? "" : "hidden md:grid"}`}>
-            {WEEKDAYS.map((day, index) => (
-              <div key={day} className={`py-2 text-center font-pixel text-xs ${weekdayColor(index)}`}>{day}</div>
+            {headerWeekdays.map((weekday) => (
+              <div key={WEEKDAYS[weekday]} className={`py-2 text-center font-pixel text-xs ${weekdayColor(weekday)}`}>{WEEKDAYS[weekday]}</div>
             ))}
           </div>
 
           <div className={`grid border-l border-[var(--border)] ${isMonth ? "grid-cols-7" : "grid-cols-1 md:grid-cols-7"}`}>
-            {dates.map((cellDate, index) => {
+            {dates.map((cellDate) => {
               const dayTasks = tasksByDate.get(cellDate) ?? []
               const visibleTasks = isMonth ? dayTasks.slice(0, MONTH_TASK_LIMIT) : dayTasks
               const remaining = dayTasks.length - visibleTasks.length
               const isToday = cellDate === today
               const otherMonth = isMonth && cellDate.slice(0, 7) !== date.slice(0, 7)
-              const weekday = index % 7
+              const weekday = mondayFirstWeekdayIndex(cellDate)
               const isDropTarget = drag?.targetDate === cellDate
               const dayLabel = isMonth ? Number(cellDate.slice(8)) : formatDueShort(cellDate)
 

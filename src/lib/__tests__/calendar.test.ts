@@ -1,5 +1,15 @@
 import { describe, it, expect } from "vitest"
-import { formatMonthLabel, getMonthDates, getWeekDates, groupTasksByDate, shiftDueDate, shiftMonth, shiftWeek } from "@/lib/calendar"
+import {
+  formatMonthLabel,
+  getMonthDates,
+  getWeekDates,
+  groupTasksByDate,
+  mondayFirstWeekdayIndex,
+  rotateDatesStartingAt,
+  shiftDueDate,
+  shiftMonth,
+  shiftWeek,
+} from "@/lib/calendar"
 import { parseDue } from "@/lib/due-date"
 
 describe("getMonthDates", () => {
@@ -14,6 +24,7 @@ describe("getMonthDates", () => {
     expect(dates[0]).toBe(first)
     expect(dates[41]).toBe(last)
     expect(dates.filter((day) => day.startsWith(date.slice(0, 7)))).toHaveLength(daysInMonth)
+    expect(dates.map(mondayFirstWeekdayIndex)).toEqual(dates.map((_, index) => index % 7))
   })
 })
 
@@ -22,6 +33,42 @@ describe("getWeekDates", () => {
     const dates = ["2025-12-29", "2025-12-30", "2025-12-31", "2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"]
     expect(getWeekDates("2026-01-01")).toEqual(dates)
     expect(getWeekDates("2026-01-04")).toEqual(dates)
+  })
+})
+
+describe("rotateDatesStartingAt", () => {
+  const week = ["2025-12-29", "2025-12-30", "2025-12-31", "2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"]
+
+  it.each([
+    ["2025-12-29", week],
+    ["2025-12-31", ["2025-12-31", "2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2025-12-29", "2025-12-30"]],
+    ["2026-01-04", ["2026-01-04", "2025-12-29", "2025-12-30", "2025-12-31", "2026-01-01", "2026-01-02", "2026-01-03"]],
+    ["2026-01-10", week],
+  ])("%s を起点に週の日付を回転する", (startDate, expected) => {
+    const dates = [...week]
+    const rotated = rotateDatesStartingAt(dates, startDate)
+
+    expect(rotated).toEqual(expected)
+    expect(rotated).toHaveLength(7)
+    expect(new Set(rotated).size).toBe(7)
+    expect(rotated).not.toBe(dates)
+    expect(dates).toEqual(week)
+  })
+
+  it("同じ日付が複数あっても重複を保つ", () => {
+    const dates = ["2025-12-29", "2025-12-30", "2025-12-30", "2025-12-31"]
+    expect(rotateDatesStartingAt(dates, "2025-12-30")).toEqual([
+      "2025-12-30", "2025-12-30", "2025-12-31", "2025-12-29",
+    ])
+  })
+})
+
+describe("mondayFirstWeekdayIndex", () => {
+  it.each([
+    ["2025-12-29", 0],
+    ["2026-01-04", 6],
+  ])("%s の月曜始まりの曜日インデックスは %i", (date, expected) => {
+    expect(mondayFirstWeekdayIndex(date)).toBe(expected)
   })
 })
 
