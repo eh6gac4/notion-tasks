@@ -5,6 +5,11 @@ import { useEffect, useState } from "react"
 import { useSettings } from "./SettingsContext"
 import { PasskeySettings } from "./PasskeySettings"
 
+const HOME_SCREEN_OPTIONS = [
+  { value: "board", label: "ボード" },
+  { value: "calendar", label: "カレンダー" },
+] as const
+
 export function Settings() {
   const [open, setOpen] = useState(false)
   const swipeBackRef = useSwipeBack<HTMLDivElement>({ onBack: () => setOpen(false), disabled: !open, pcBreakpoint: 1024 })
@@ -64,6 +69,27 @@ export function Settings() {
             </h2>
 
             <PasskeySettings />
+
+            <div className="flex items-center justify-between gap-2 py-3 border-t border-[var(--border)]">
+              <div className="flex flex-col gap-1">
+                <span id="home-screen-label" className="text-sm text-[var(--text)]">初期画面</span>
+                <span className="text-xs text-[var(--text-faint)]">アプリを開いたときに表示する画面</span>
+              </div>
+              <div role="group" aria-labelledby="home-screen-label" className="flex shrink-0 gap-1">
+                {HOME_SCREEN_OPTIONS.map(({ value, label }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    data-testid={`home-screen-${value}`}
+                    aria-pressed={settings.homeScreen === value}
+                    onClick={() => update({ homeScreen: value })}
+                    className="min-h-8 border border-[var(--border-strong)] bg-[var(--surface-2)] px-2 text-xs text-[var(--text-dim)] transition-colors hover:border-[var(--accent)] aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--accent)] aria-pressed:text-white"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="flex items-center justify-between py-3 border-t border-[var(--border)]">
               <div className="flex flex-col gap-1">

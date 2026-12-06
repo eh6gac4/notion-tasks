@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useRef, useTransition, useEffect } from 'react';
-import Link from 'next/link';
+import { HomeLink } from '@/components/HomeLink';
 import { MailFolder, Email, ComposeDraft, MailPage } from '@/types/mail';
 import { getFilteredEmails } from '@/lib/mockMailData';
 import { useMailShortcuts } from '@/hooks/useMailShortcuts';
@@ -455,8 +455,7 @@ export function MailManager({ initialEmails, initialSelectedId, initialNextPageT
       {/* Top Bar Header */}
       <header className="h-[calc(48px+var(--safe-top))] pt-[var(--safe-top)] bg-[var(--surface)] border-b border-[var(--border)] px-4 flex items-center justify-between flex-shrink-0">
         <div className="flex items-center gap-4">
-          <Link
-            href="/"
+          <HomeLink
             className="text-xs font-pixel text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors flex items-center gap-1"
           >
             <svg
@@ -475,7 +474,7 @@ export function MailManager({ initialEmails, initialSelectedId, initialNextPageT
               <polyline points="12 19 5 12 12 5" />
             </svg>
             <span>Tasks</span>
-          </Link>
+          </HomeLink>
           <span className="text-[var(--border-strong)]">|</span>
           <div className="flex items-center gap-2">
             <span className="text-sm font-pixel font-bold text-[var(--accent)] tracking-wider">

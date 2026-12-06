@@ -3,6 +3,7 @@ import Link from "next/link"
 import { auth, signOut } from "@/auth"
 import { TaskManager } from "@/components/TaskManager"
 import { HydrationCheck } from "@/components/HydrationCheck"
+import { HomeScreenRedirect } from "@/components/HomeScreenRedirect"
 import { Settings } from "@/components/Settings"
 import { parseAdvancedFilter } from "@/constants/filters"
 import { parseSortConfig } from "@/lib/task-sort"
@@ -73,6 +74,7 @@ export default async function Page({
       </header>
 
       <HydrationCheck />
+      <HomeScreenRedirect />
       <TaskManager
         tasks={tasks}
         tagOptions={tagOptions}
