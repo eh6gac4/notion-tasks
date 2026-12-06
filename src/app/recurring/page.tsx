@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { HomeLink } from "@/components/HomeLink"
 import { RecurringManager } from "@/components/RecurringManager"
 import { requireAuth } from "@/lib/require-auth"
 import { fetchRecurringOptionsAction, listRecurringAction } from "./actions"
@@ -15,12 +15,11 @@ export default async function RecurringPage() {
           <h1 className="font-pixel text-sm font-bold text-[var(--accent)] accent-glow-text-sm tracking-widest uppercase">
             ✦ Recurring
           </h1>
-          <Link
-            href="/"
+          <HomeLink
             className="inline-flex items-center h-9 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors"
           >
             tasks
-          </Link>
+          </HomeLink>
         </div>
       </header>
 

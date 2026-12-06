@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { HomeLink } from "@/components/HomeLink"
 import { CalendarView } from "@/components/CalendarView"
 import { todayInTokyo } from "@/lib/recurrence"
 import { requireAuth } from "@/lib/require-auth"
@@ -15,12 +15,11 @@ export default async function CalendarPage() {
           <h1 className="font-pixel text-sm font-bold text-[var(--accent)] accent-glow-text-sm tracking-widest uppercase">
             ✦ Calendar
           </h1>
-          <Link
-            href="/"
+          <HomeLink
             className="inline-flex items-center h-9 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors"
           >
             tasks
-          </Link>
+          </HomeLink>
         </div>
       </header>
 
