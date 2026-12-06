@@ -1,10 +1,20 @@
 import { buildDue, parseDue } from "./due-date"
 import { shiftDateKey, todayLocal } from "./recurrence"
 
-export function getWeekDates(date: string): string[] {
+export function mondayFirstWeekdayIndex(date: string): number {
   const weekday = new Date(`${date}T12:00:00`).getDay()
-  const daysSinceMonday = (weekday + 6) % 7
+  return (weekday + 6) % 7
+}
+
+export function getWeekDates(date: string): string[] {
+  const daysSinceMonday = mondayFirstWeekdayIndex(date)
   return Array.from({ length: 7 }, (_, day) => shiftDateKey(date, day - daysSinceMonday))
+}
+
+export function rotateDatesStartingAt(dates: string[], startDate: string): string[] {
+  const startIndex = dates.indexOf(startDate)
+  if (startIndex === -1) return dates.slice()
+  return [...dates.slice(startIndex), ...dates.slice(0, startIndex)]
 }
 
 export function getMonthDates(date: string): string[] {
