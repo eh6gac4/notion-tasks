@@ -49,6 +49,9 @@ export default async function Page({
             <Link href="/docs" className="inline-flex items-center h-11 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors">
               docs
             </Link>
+            <Link href="/calendar" className="inline-flex items-center h-11 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors">
+              calendar
+            </Link>
             <Link href="/recurring" className="inline-flex items-center h-9 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors">
               repeat
             </Link>
