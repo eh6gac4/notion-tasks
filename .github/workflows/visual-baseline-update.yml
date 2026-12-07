@@ -1,0 +1,153 @@
+name: Visual baseline update
+
+# 視覚回帰 (e2e/snapshot.spec.ts) の baseline を Playwright 公式コンテナで
+# 再生成し、差分があれば更新 PR を自動作成する。照合専用の ci.yml の visual
+# ジョブとは対になる「生成側」のワークフロー。
+# baseline が無い新規スナップショットを追加したときや、意図した描画変更で
+# baseline を作り直すときに Actions タブから手動で実行する。
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 再生成する baseline の範囲 (calendar = カレンダーの2件のみ)
+        type: choice
+        options:
+          - calendar
+          - all
+        default: calendar
+        required: true
+
+# create-pull-request がブランチ作成と PR 作成を行うために必要。
+permissions:
+  contents: write
+  pull-requests: write
+
+# 生成中に二重実行されるとブランチが競合するため、同時実行は1つに絞る
+# (後発はキャンセルせず順番待ちさせる)。
+concurrency:
+  group: visual-baseline-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Regenerate visual baselines (Playwright container)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # visual-regression.sh は引数を playwright test へそのまま渡す。
+      # -g はテストのフルタイトル (describe 名込み) への正規表現マッチで、
+      # "calendar:" は「視覚回帰 calendar: 週表示」「視覚回帰 calendar: 月表示」
+      # の2件だけに一致する (board / detail sheet には一致しない)。
+      - name: Regenerate baselines (calendar only)
+        if: inputs.target == 'calendar'
+        run: bash scripts/visual-regression.sh --update-snapshots -g "calendar:"
+        env:
+          APP_USERNAME: ci-user
+          APP_PASSWORD: ci-pass
+          NEXTAUTH_SECRET: ci-playwright-not-a-real-secret
+          AUTH_SECRET: ci-playwright-not-a-real-secret
+          NEXTAUTH_URL: http://localhost:3000
+
+      - name: Regenerate baselines (all)
+        if: inputs.target == 'all'
+        run: bash scripts/visual-regression.sh --update-snapshots
+        env:
+          APP_USERNAME: ci-user
+          APP_PASSWORD: ci-pass
+          NEXTAUTH_SECRET: ci-playwright-not-a-real-secret
+          AUTH_SECRET: ci-playwright-not-a-real-secret
+          NEXTAUTH_URL: http://localhost:3000
+
+      # 生成した baseline がそのまま照合でもパスすることを、PR を作る前に
+      # 同じコンテナで確認する (撮影タイミング依存のズレをここで弾く)。
+      - name: Verify regenerated baselines (calendar only)
+        if: inputs.target == 'calendar'
+        run: bash scripts/visual-regression.sh -g "calendar:"
+        env:
+          APP_USERNAME: ci-user
+          APP_PASSWORD: ci-pass
+          NEXTAUTH_SECRET: ci-playwright-not-a-real-secret
+          AUTH_SECRET: ci-playwright-not-a-real-secret
+          NEXTAUTH_URL: http://localhost:3000
+
+      - name: Verify regenerated baselines (all)
+        if: inputs.target == 'all'
+        run: bash scripts/visual-regression.sh
+        env:
+          APP_USERNAME: ci-user
+          APP_PASSWORD: ci-pass
+          NEXTAUTH_SECRET: ci-playwright-not-a-real-secret
+          AUTH_SECRET: ci-playwright-not-a-real-secret
+          NEXTAUTH_URL: http://localhost:3000
+
+      # PR 本文に差分ファイルの一覧を載せるため、変更パスを収集する。
+      # porcelain 形式は "XY <path>" (未追跡は "?? <path>") なので先頭3文字を落とす。
+      - name: Collect changed baseline files
+        id: changed
+        run: |
+          files=$(git status --porcelain -- e2e/snapshots | cut -c4- | sort)
+          {
+            echo "list<<EOF"
+            if [ -n "$files" ]; then
+              printf '%s\n' "$files" | sed 's/.*/- `&`/'
+            else
+              echo "- (なし)"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### baseline 生成結果 (target: ${{ inputs.target }})"
+            echo
+            if [ -n "$files" ]; then
+              printf '%s\n' "$files" | sed 's/.*/- `&`/'
+            else
+              echo "差分はありませんでした。"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # 差分がある場合のみブランチ + PR を作る (差分が無ければ何もせず成功)。
+      # GITHUB_TOKEN で作られた PR は pull_request トリガーの CI が自動実行
+      # されないことがあるため、照合は上の Verify ステップで済ませてある。
+      - name: Create baseline update PR
+        id: cpr
+        uses: peter-evans/create-pull-request@v7
+        with:
+          add-paths: e2e/snapshots/**
+          branch: visual-baseline/update
+          base: main
+          delete-branch: true
+          commit-message: "test: 視覚回帰 baseline を再生成 (${{ inputs.target }})"
+          title: "test: 視覚回帰 baseline を再生成 (${{ inputs.target }})"
+          body: |
+            ## 概要
+
+            視覚回帰 (e2e/snapshot.spec.ts) の baseline を、Playwright 公式コンテナ
+            (`scripts/visual-regression.sh --update-snapshots`) で再生成しました。
+
+            - 対象: `${{ inputs.target }}`
+            - 生成したワークフロー実行: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            ## 変更された baseline
+
+            ${{ steps.changed.outputs.list }}
+
+            ## 確認方法
+
+            - 生成直後に同じコンテナで照合 (`scripts/visual-regression.sh`) を実行し、パス済みです。
+            - マージ後は通常の CI の visual ジョブでも照合されます。
+            - 差分画像を確認のうえ、問題なければマージしてください (この PR は自動マージされません)。
+
+            ## 注意
+
+            GITHUB_TOKEN で作成された PR では pull_request トリガーの CI が自動実行されない場合があります。その場合は PR を一度 close / reopen すると CI が走ります。
+
+      - name: Report result
+        if: ${{ !cancelled() && steps.cpr.outputs.pull-request-number != '' }}
+        run: |
+          echo "baseline 更新 PR: ${{ steps.cpr.outputs.pull-request-url }}" >> "$GITHUB_STEP_SUMMARY"
