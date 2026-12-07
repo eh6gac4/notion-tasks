@@ -32,6 +32,7 @@ const HIDDEN_STATUSES = new Set<Task["status"]>(["完了", "中止", "対応不�
 const MONTH_TASK_LIMIT = 3
 const DRAG_THRESHOLD = 8
 const TOOLBAR_BUTTON = "min-h-11 px-3 border border-[var(--border-strong)] hover:border-[var(--accent)]"
+const CELL_BUTTON = "absolute inset-0 w-full hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]"
 
 function weekdayColor(index: number) {
   if (index === 5) return "text-[var(--rel-next)]"
@@ -46,6 +47,11 @@ function formatWeekLabel(dates: string[]) {
     ? formatDueShort(last)
     : `${last.slice(0, 4)}/${formatDueShort(last)}`
   return `${first.slice(0, 4)}/${formatDueShort(first)} – ${end}`
+}
+
+function defaultSelectedDate(date: string, today: string) {
+  const month = date.slice(0, 7)
+  return today.slice(0, 7) === month ? today : `${month}-01`
 }
 
 function dropDateAt(x: number, y: number) {
@@ -63,9 +69,10 @@ const serverSnapshot = () => false
 
 export function CalendarView({ initialData, initialToday }: { initialData: CalendarData; initialToday: string }) {
   const [data, setData] = useState(initialData)
-  const [view, setView] = useState<View>("month")
+  const [view, setView] = useState<View>("week")
   const [today, setToday] = useState(initialToday)
   const [date, setDate] = useState(initialToday)
+  const [selectedDate, setSelectedDate] = useState(initialToday)
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
   const [createDate, setCreateDate] = useState<string | null>(null)
   const [drag, setDrag] = useState<DragPreview | null>(null)
@@ -87,6 +94,7 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
       .filter((task) => !HIDDEN_STATUSES.has(task.status))
       .map((task) => pendingDue?.taskId === task.id ? { ...task, due: pendingDue.due } : task))
   }, [hydrated, tasks, pendingDue])
+  const selectedDayTasks = tasksByDate.get(selectedDate) ?? []
 
   const refresh = useCallback(() => {
     const request = ++refreshRequest.current
@@ -101,13 +109,27 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
   }, [])
 
   function navigate(direction: number) {
-    setDate((current) => isMonth ? shiftMonth(current, direction) : shiftWeek(current, direction))
+    if (isMonth) {
+      const nextDate = shiftMonth(date, direction)
+      setDate(nextDate)
+      setSelectedDate(defaultSelectedDate(nextDate, today))
+    } else {
+      setDate((current) => shiftWeek(current, direction))
+    }
+  }
+
+  function showMonth() {
+    if (!isMonth && date.slice(0, 7) !== selectedDate.slice(0, 7)) {
+      setSelectedDate(defaultSelectedDate(date, today))
+    }
+    setView("month")
   }
 
   function goToToday() {
     const current = todayInTokyo()
     setToday(current)
     setDate(current)
+    setSelectedDate(current)
   }
 
   function moveTask(task: Task, sourceDate: string, targetDate: string | null) {
@@ -171,6 +193,30 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
     }
   }
 
+  function renderTaskButton(task: Task, sourceDate: string, compact: boolean) {
+    const time = compact ? "" : parseDue(task.due).time
+    const overdue = isOverdue(task.due)
+    return (
+      <button
+        key={task.id}
+        type="button"
+        className={`pointer-events-auto min-w-0 touch-none select-none border border-[var(--border)] bg-[var(--surface-2)] p-1 text-left font-pixel text-xs hover:border-[var(--accent)] ${pendingDue ? "" : "cursor-grab active:cursor-grabbing"} ${compact ? "block truncate" : "flex min-h-11 flex-wrap items-start gap-x-2 break-words p-2"} ${overdue ? "font-semibold text-[var(--status-cancel)]" : "text-[var(--text)]"}`}
+        title={task.title}
+        onPointerDown={handlePointerDown}
+        onPointerMove={(event) => handlePointerMove(event, task, sourceDate)}
+        onPointerUp={(event) => handlePointerUp(event, task, sourceDate)}
+        onPointerCancel={clearGesture}
+        onLostPointerCapture={clearGesture}
+        onClick={(event) => {
+          if (event.detail === 0) setSelectedTask(task)
+        }}
+      >
+        {time && <span className={`font-mono ${overdue ? "" : "text-[var(--text-dim)]"}`}>{time}</span>}
+        {compact ? task.title : <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{task.title}</span>}
+      </button>
+    )
+  }
+
   return (
     <TasksRefreshProvider value={refresh}>
       <main className={`flex min-h-0 flex-1 flex-col ${drag ? "touch-none select-none" : ""}`}>
@@ -181,7 +227,7 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
             <button type="button" className={TOOLBAR_BUTTON} onClick={goToToday}>今日</button>
           </div>
           <div className="flex items-center" role="group" aria-label="表示形式">
-            <button type="button" className={`${TOOLBAR_BUTTON} aria-pressed:bg-[var(--accent-soft)]`} aria-pressed={isMonth} onClick={() => setView("month")}>月</button>
+            <button type="button" className={`${TOOLBAR_BUTTON} aria-pressed:bg-[var(--accent-soft)]`} aria-pressed={isMonth} onClick={showMonth}>月</button>
             <button type="button" className={`${TOOLBAR_BUTTON} border-l-0 aria-pressed:bg-[var(--accent-soft)]`} aria-pressed={!isMonth} onClick={() => setView("week")}>週</button>
           </div>
           <h2 className="w-full text-sm text-[var(--text)] sm:order-first sm:w-auto" aria-live="polite">
@@ -211,51 +257,54 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
               const otherMonth = isMonth && cellDate.slice(0, 7) !== date.slice(0, 7)
               const weekday = mondayFirstWeekdayIndex(cellDate)
               const isDropTarget = drag?.targetDate === cellDate
+              const isSelected = isMonth && cellDate === selectedDate
+              const hasOverdue = isMonth && dayTasks.some((task) => isOverdue(task.due))
               const dayLabel = isMonth ? Number(cellDate.slice(8)) : formatDueShort(cellDate)
 
               return (
                 <div
                   key={cellDate}
                   data-date={cellDate}
-                  className={`relative isolate min-w-0 border-r border-b border-[var(--border)] ${isMonth ? "min-h-28 p-1 sm:p-2" : "min-h-20 p-2 md:min-h-48"} ${isToday || isDropTarget ? "bg-[var(--accent-soft)]" : "bg-[var(--surface)]"} ${isDropTarget ? "ring-2 ring-inset ring-[var(--accent)]" : ""}`}
+                  className={`relative isolate min-w-0 border-r border-b border-[var(--border)] ${isMonth ? "min-h-16 p-1 sm:p-2 md:min-h-28" : "min-h-20 p-2 md:min-h-48"} ${isToday || isDropTarget ? "bg-[var(--accent-soft)]" : "bg-[var(--surface)]"} ${isDropTarget ? "ring-2 ring-inset ring-[var(--accent)]" : ""}`}
                 >
+                  {isMonth && (
+                    <button
+                      type="button"
+                      aria-label={`${cellDate} を選択`}
+                      aria-current={isToday ? "date" : undefined}
+                      aria-pressed={isSelected}
+                      className={`${CELL_BUTTON} md:hidden`}
+                      onClick={() => setSelectedDate(cellDate)}
+                    />
+                  )}
                   <button
                     type="button"
                     aria-label={`${cellDate} にタスクを作成`}
                     aria-current={isToday ? "date" : undefined}
-                    className="absolute inset-0 w-full hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]"
+                    className={`${CELL_BUTTON} ${isMonth ? "hidden md:block" : ""}`}
                     onClick={() => setCreateDate(cellDate)}
                   />
                   <div className={`pointer-events-none relative mb-1 font-mono text-xs ${weekdayColor(weekday)} ${otherMonth ? "opacity-60" : ""}`}>
-                    <span className={`inline-flex min-h-5 min-w-5 items-center justify-center ${isToday ? "bg-[var(--accent)] px-1 font-bold text-[var(--text)]" : ""}`}>
+                    <span className={`inline-flex min-h-5 min-w-5 items-center justify-center ${isToday ? "bg-[var(--accent)] px-1 font-bold text-[var(--text)]" : ""} ${isSelected ? "outline-2 outline-[var(--accent)] md:outline-none" : ""}`}>
                       {dayLabel}
                     </span>
                     {!isMonth && <span className="ml-2 font-pixel md:hidden">{WEEKDAYS[weekday]}</span>}
                   </div>
-                  <div className={`pointer-events-none relative grid gap-1 ${otherMonth ? "opacity-60" : ""}`}>
-                    {visibleTasks.map((task) => {
-                      const time = isMonth ? "" : parseDue(task.due).time
-                      const overdue = isOverdue(task.due)
-                      return (
-                        <button
-                          key={task.id}
-                          type="button"
-                          className={`pointer-events-auto min-w-0 touch-none select-none border border-[var(--border)] bg-[var(--surface-2)] p-1 text-left font-pixel text-xs hover:border-[var(--accent)] ${pendingDue ? "" : "cursor-grab active:cursor-grabbing"} ${isMonth ? "block truncate" : "flex min-h-11 flex-wrap items-start gap-x-2 break-words p-2"} ${overdue ? "font-semibold text-[var(--status-cancel)]" : "text-[var(--text)]"}`}
-                          title={task.title}
-                          onPointerDown={handlePointerDown}
-                          onPointerMove={(event) => handlePointerMove(event, task, cellDate)}
-                          onPointerUp={(event) => handlePointerUp(event, task, cellDate)}
-                          onPointerCancel={clearGesture}
-                          onLostPointerCapture={clearGesture}
-                          onClick={(event) => {
-                            if (event.detail === 0) setSelectedTask(task)
-                          }}
-                        >
-                          {time && <span className={`font-mono ${overdue ? "" : "text-[var(--text-dim)]"}`}>{time}</span>}
-                          {isMonth ? task.title : <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{task.title}</span>}
-                        </button>
-                      )
-                    })}
+                  {isMonth && dayTasks.length > 0 && (
+                    <div
+                      data-testid="month-day-dots"
+                      className={`pointer-events-none relative flex flex-wrap items-center gap-x-1 text-xs md:hidden ${otherMonth ? "opacity-60" : ""} ${hasOverdue ? "text-[var(--status-cancel)]" : "text-[var(--text-dim)]"}`}
+                    >
+                      <span aria-hidden="true" className="flex gap-1">
+                        {visibleTasks.map((task) => (
+                          <span key={task.id} className={`size-1 rounded-full ${hasOverdue ? "bg-[var(--status-cancel)]" : "bg-[var(--accent)]"}`} />
+                        ))}
+                      </span>
+                      <span>{dayTasks.length}件</span>
+                    </div>
+                  )}
+                  <div className={`pointer-events-none relative gap-1 ${isMonth ? "hidden md:grid" : "grid"} ${otherMonth ? "opacity-60" : ""}`}>
+                    {visibleTasks.map((task) => renderTaskButton(task, cellDate, isMonth))}
                     {remaining > 0 && (
                       <button
                         type="button"
@@ -274,6 +323,27 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
               )
             })}
           </div>
+          {isMonth && (
+            <section data-testid="selected-day-list" className="grid gap-2 p-2 md:hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-pixel text-sm text-[var(--text)]">
+                  {formatDueShort(selectedDate)}（{WEEKDAYS[mondayFirstWeekdayIndex(selectedDate)]}）
+                </h3>
+                <button
+                  type="button"
+                  className={`${TOOLBAR_BUTTON} font-pixel text-xs`}
+                  onClick={() => setCreateDate(selectedDate)}
+                >
+                  ＋この日に追加
+                </button>
+              </div>
+              {selectedDayTasks.length > 0 ? (
+                selectedDayTasks.map((task) => renderTaskButton(task, selectedDate, false))
+              ) : (
+                <p className="text-sm text-[var(--text-dim)]">この日のタスクはありません</p>
+              )}
+            </section>
+          )}
         </div>
 
         {drag && (
