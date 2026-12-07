@@ -1,4 +1,4 @@
-import type { Task, TaskStatus, TaskComment, TaskAttachment, CreateTaskInput, UpdateTaskInput } from "@/types/task"
+import type { Task, TaskStatus, TaskComment, TaskAttachment, CreateTaskInput, UpdateTaskInput, MuseConsultation } from "@/types/task"
 
 const now = new Date().toISOString()
 
@@ -255,19 +255,25 @@ const mockBlockStore = new Map<string, string>([
   ["mock-9", "## 概要\n\nambient agent から画像付きで投げられた想定のサンプル。\n\n![参考スクリーンショット](https://picsum.photos/seed/tasks-1/600/400)\n\n## 補足\n\n複数枚も表示できる。\n\n![図解](https://picsum.photos/seed/tasks-2/600/300)\n\n- 編集して保存しても画像は保持される\n- 画像は ![alt](url) の markdown としてレンダリングされる"],
 ])
 
-let mockCommentNextId = 1
-const mockCommentStore = new Map<string, TaskComment[]>([
+let mockCommentNextId = 2
+const initialMockComments: [string, TaskComment[]][] = [
   ["mock-1", [
     { id: "c-1", text: "ファームウェア 3.2.1 を確認。公式サイトに最新版あり。", author: "自分", createdTime: "2026-04-24T10:00:00.000Z" },
   ]],
   ["mock-4", [
     { id: "c-2", text: "4月分の入力完了。残りは通信費の確認のみ。", author: "自分", createdTime: "2026-04-24T09:30:00.000Z" },
   ]],
-])
+]
+const mockCommentStore = new Map(initialMockComments)
+const mockConsultationStore = new Map<string, MuseConsultation>()
 
 export function resetMockTasks() {
   store = INITIAL_TASKS.map((t) => ({ ...t }))
   nextId = 100
+  mockCommentStore.clear()
+  for (const [id, comments] of initialMockComments) mockCommentStore.set(id, comments)
+  mockCommentNextId = 2
+  mockConsultationStore.clear()
 }
 
 export function getMockTasks(statuses?: TaskStatus[]): Task[] {
@@ -331,16 +337,68 @@ export function getMockTaskComments(id: string): TaskComment[] {
   return mockCommentStore.get(id) ?? []
 }
 
-export function addMockTaskComment(id: string, text: string): TaskComment {
+export function addMockTaskComment(id: string, text: string, author = "自分"): TaskComment {
   const comment: TaskComment = {
     id: `c-${++mockCommentNextId}`,
     text,
-    author: "自分",
+    author,
     createdTime: new Date().toISOString(),
   }
   const existing = mockCommentStore.get(id) ?? []
   mockCommentStore.set(id, [...existing, comment])
   return comment
+}
+
+export function createMockConsultation(taskId: string, question: string): MuseConsultation {
+  if (!getMockTask(taskId)) throw new Error(`Task not found: ${taskId}`)
+  const consultation: MuseConsultation = {
+    id: crypto.randomUUID(),
+    taskId,
+    question,
+    status: "pending",
+    answer: null,
+    actionsTaken: null,
+    createdTime: new Date().toISOString(),
+    answeredTime: null,
+  }
+  mockConsultationStore.set(consultation.id, consultation)
+  return consultation
+}
+
+export function getMockConsultation(id: string): MuseConsultation | null {
+  return mockConsultationStore.get(id) ?? null
+}
+
+function byConsultationTime(a: MuseConsultation, b: MuseConsultation): number {
+  return a.createdTime.localeCompare(b.createdTime)
+}
+
+export function listMockConsultationsForTask(taskId: string): MuseConsultation[] {
+  return Array.from(mockConsultationStore.values())
+    .filter((consultation) => consultation.taskId === taskId)
+    .sort(byConsultationTime)
+}
+
+export function listMockPendingConsultations(): MuseConsultation[] {
+  return Array.from(mockConsultationStore.values())
+    .filter((consultation) => consultation.status === "pending")
+    .sort(byConsultationTime)
+}
+
+export function answerMockConsultation(id: string, answer: string, actionsTaken?: string): MuseConsultation {
+  const consultation = getMockConsultation(id)
+  if (!consultation) throw new Error(`Consultation not found: ${id}`)
+  const text = actionsTaken?.trim() ? `${answer}\n\n【実施した操作】\n${actionsTaken}` : answer
+  const comment = addMockTaskComment(consultation.taskId, text, "ミウ")
+  const updated: MuseConsultation = {
+    ...consultation,
+    status: "answered",
+    answer,
+    actionsTaken: actionsTaken ?? null,
+    answeredTime: comment.createdTime,
+  }
+  mockConsultationStore.set(id, updated)
+  return updated
 }
 
 const SEED_TAG_OPTIONS = ["Network", "Blog", "Operation", "Finance", "Tech", "買い物🛍️"]

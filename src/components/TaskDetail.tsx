@@ -2,8 +2,8 @@
 
 import { useSwipeBack } from "@/hooks/useSwipeBack"
 import { useTransition, useState, useEffect, useRef, useMemo, type CSSProperties } from "react"
-import type { Task, TaskAttachment, TaskComment, TaskStatus, TaskPriority } from "@/types/task"
-import { updateTaskAction, getTaskBlocksAction, updateTaskBlocksAction, getTaskCommentsAction, createTaskCommentAction, getTasksByIdsAction, removeTaskAttachmentAction } from "@/app/actions"
+import type { Task, TaskAttachment, TaskComment, TaskStatus, TaskPriority, MuseConsultation } from "@/types/task"
+import { updateTaskAction, getTaskBlocksAction, updateTaskBlocksAction, getTaskCommentsAction, createTaskCommentAction, getTasksByIdsAction, removeTaskAttachmentAction, getConsultationsAction, createConsultationAction } from "@/app/actions"
 import { downscaleImageFile } from "@/lib/image-downscale"
 import { STATUS_OPTIONS, STATUS_STYLES, STATUS_ACCENT } from "@/constants/styles"
 import { TaskFormSheet } from "./TaskFormSheet"
@@ -17,6 +17,101 @@ import { TagSelector } from "./TagSelector"
 import { useTasksRefresh } from "./TasksRefreshContext"
 import Link from "next/link"
 import { getTaskSourceLink } from "@/lib/mail-link"
+
+function TaskConsultations({ taskId }: { taskId: string }) {
+  const [consultations, setConsultations] = useState<MuseConsultation[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [question, setQuestion] = useState("")
+  const [isPosting, setIsPosting] = useState(false)
+  const [postError, setPostError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadConsultations() {
+      try {
+        const data = await getConsultationsAction(taskId)
+        if (!cancelled) setConsultations(data)
+      } catch {
+        if (!cancelled) setLoadError("相談の読み込みに失敗しました。")
+      } finally {
+        if (!cancelled) setIsLoading(false)
+      }
+    }
+
+    void loadConsultations()
+    return () => { cancelled = true }
+  }, [taskId])
+
+  async function handlePostConsultation() {
+    const text = question.trim()
+    if (isLoading || isPosting || !text) return
+    setIsPosting(true)
+    setPostError(null)
+
+    try {
+      const consultation = await createConsultationAction(taskId, text)
+      setConsultations((previous) => [...previous, consultation])
+      setQuestion("")
+    } catch (e) {
+      setPostError(e instanceof Error ? e.message : "相談の送信に失敗しました。")
+    } finally {
+      setIsPosting(false)
+    }
+  }
+
+  return (
+    <section className="mt-4">
+      <h2 className="flex items-center mb-4 min-h-9 font-pixel text-xs text-[var(--text-faint)] tracking-wide">ミウに相談</h2>
+      <textarea
+        aria-label="相談内容"
+        className="field-sm w-full resize-none min-h-[64px]"
+        value={question}
+        onChange={(e) => setQuestion(e.target.value)}
+        placeholder="相談内容を入力…"
+        rows={2}
+        disabled={isPosting}
+      />
+      <div className="flex justify-end mt-4">
+        <button
+          type="button"
+          disabled={isLoading || isPosting || !question.trim()}
+          onClick={handlePostConsultation}
+          className="inline-flex items-center justify-center h-9 px-4 rounded-none text-xs text-[var(--bg)] font-semibold transition-all disabled:opacity-40"
+          style={{ backgroundColor: "var(--accent)" }}
+        >
+          {isPosting ? "送信中…" : "相談する"}
+        </button>
+      </div>
+      {postError && <p role="alert" className="mt-4 text-xs text-[var(--status-cancel)]">{postError}</p>}
+      {loadError && <p role="alert" className="mt-4 text-xs text-[var(--status-cancel)]">{loadError}</p>}
+      {isLoading && (
+        <div className="flex justify-center py-4" role="status" aria-label="相談を読み込み中">
+          <div className="w-5 h-5 rounded-none border-2 border-[var(--border-strong)] border-t-[var(--accent)] animate-spin" />
+        </div>
+      )}
+      {consultations.length > 0 && (
+        <ul className="mt-4 space-y-4">
+          {consultations.map((consultation) => (
+            <li key={consultation.id} className="rounded-none border border-[var(--border)] bg-[var(--bg)] px-4 py-3">
+              <div className="flex items-center gap-2 mb-4 text-xs">
+                <span className="text-[var(--accent)]">{consultation.status === "pending" ? "回答待ち" : "回答済み"}</span>
+                <time className="text-[var(--text-faint)]" dateTime={consultation.createdTime}>
+                  {formatDueShort(consultation.createdTime)}
+                </time>
+              </div>
+              <p className="whitespace-pre-wrap break-words text-sm">{consultation.question}</p>
+              {consultation.status === "answered" && consultation.answer !== null && (
+                <div className="mt-4"><MarkdownPreview content={consultation.answer} /></div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
 
 export function TaskDetail({ task, tagOptions, locationOptions = [], allTasks = [], onSelectTask = () => {}, onClose }: {
   task: Task
@@ -857,6 +952,8 @@ export function TaskDetail({ task, tagOptions, locationOptions = [], allTasks = 
             </div>
           )}
         </div>
+
+        <TaskConsultations key={`consultations-${task.id}`} taskId={task.id} />
 
         {/* コメント */}
         <div className="mt-4">

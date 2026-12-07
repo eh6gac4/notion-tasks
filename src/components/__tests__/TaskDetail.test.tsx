@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { TaskDetail } from "@/components/TaskDetail"
-import { updateTaskAction, getTaskBlocksAction, updateTaskBlocksAction, getTasksByIdsAction } from "@/app/actions"
-import type { Task } from "@/types/task"
+import { updateTaskAction, getTaskBlocksAction, updateTaskBlocksAction, getTasksByIdsAction, getConsultationsAction, createConsultationAction } from "@/app/actions"
+import type { MuseConsultation, Task } from "@/types/task"
 import { createDocAction, findDocsToLinkAction, getDocsForTaskAction, linkDocToTaskAction } from "@/app/docs/actions"
 
 const TAG_OPTIONS = ["Network", "Blog", "Operation", "Finance", "Tech", "買い物🛍️"]
@@ -12,6 +12,8 @@ vi.mock("@/app/actions", () => ({
   getTaskBlocksAction: vi.fn().mockResolvedValue(""),
   updateTaskBlocksAction: vi.fn().mockResolvedValue(undefined),
   getTasksByIdsAction: vi.fn().mockResolvedValue([]),
+  getConsultationsAction: vi.fn(),
+  createConsultationAction: vi.fn(),
 }))
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }))
@@ -35,10 +37,53 @@ beforeEach(() => {
   vi.mocked(getTaskBlocksAction).mockResolvedValue("")
   vi.mocked(updateTaskBlocksAction).mockResolvedValue(undefined)
   vi.mocked(getTasksByIdsAction).mockResolvedValue([])
+  vi.mocked(getConsultationsAction).mockResolvedValue([])
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe("ミウに相談", () => {
+  const answered: MuseConsultation = {
+    id: "c1", taskId: "t1", question: "以前の相談", status: "answered", answer: "確認した",
+    actionsTaken: null, createdTime: "2026-12-01T10:00:00.000Z", answeredTime: "2026-12-01T11:00:00.000Z",
+  }
+
+  it("既存の回答を表示し、送信した相談を一覧に追加する", async () => {
+    vi.mocked(getConsultationsAction).mockResolvedValueOnce([answered])
+    vi.mocked(createConsultationAction).mockResolvedValueOnce({
+      ...answered, id: "c2", question: "新しい相談", status: "pending", answer: null, answeredTime: null,
+    })
+    render(<TaskDetail tagOptions={TAG_OPTIONS} task={makeTask({ id: "t1" })} onClose={() => {}} />)
+
+    expect(await screen.findByText("回答済み")).toBeInTheDocument()
+    expect(screen.getByText("確認した")).toBeInTheDocument()
+    const send = screen.getByRole("button", { name: "相談する" })
+    const input = screen.getByRole("textbox", { name: "相談内容" })
+    expect(send).toBeDisabled()
+    fireEvent.change(input, { target: { value: " 新しい相談 " } })
+    fireEvent.click(send)
+
+    expect(await screen.findByText("回答待ち")).toBeInTheDocument()
+    expect(screen.getByText("新しい相談")).toBeInTheDocument()
+    expect(createConsultationAction).toHaveBeenCalledWith("t1", "新しい相談")
+    expect(input).toHaveValue("")
+  })
+
+  it("送信に失敗するとエラーを表示し、入力を保持する", async () => {
+    vi.mocked(createConsultationAction).mockRejectedValueOnce(new Error("送信に失敗"))
+    render(<TaskDetail tagOptions={TAG_OPTIONS} task={makeTask({ id: "t1" })} onClose={() => {}} />)
+
+    const input = screen.getByRole("textbox", { name: "相談内容" })
+    const send = screen.getByRole("button", { name: "相談する" })
+    fireEvent.change(input, { target: { value: "再送する相談" } })
+    await waitFor(() => expect(send).toBeEnabled())
+    fireEvent.click(send)
+
+    expect(await screen.findByText("送信に失敗")).toBeInTheDocument()
+    expect(input).toHaveValue("再送する相談")
+  })
 })
 
 function makeTask(overrides: Partial<Task> = {}): Task {

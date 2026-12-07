@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import { STATUS_STYLES } from "@/constants/styles"
 import { getDocStore, getTaskStore, type TaskStore } from "@/lib/store"
 import type { Doc, UpdateDocInput } from "@/types/doc"
-import type { Task, TaskStatus, UpdateTaskInput } from "@/types/task"
+import type { MuseConsultation, Task, TaskStatus, UpdateTaskInput } from "@/types/task"
 
 const statuses = Object.keys(STATUS_STYLES) as TaskStatus[]
 const fields = {
@@ -50,6 +50,13 @@ const toolDefinitions = [
     inputSchema: schema({ id: idField, ...docFields }, ["id"]),
   },
   { name: "archive_doc", description: "Archive a document.", inputSchema: schema({ id: idField }, ["id"]) },
+  { name: "list_pending_consultations", description: "List unanswered consultations in creation order.", inputSchema: schema({}) },
+  { name: "get_consultation", description: "Get a consultation and its task, comments, linked documents and consultation history.", inputSchema: schema({ id: idField }, ["id"]) },
+  {
+    name: "answer_consultation",
+    description: "Answer a consultation and post the answer as a task comment.",
+    inputSchema: schema({ id: idField, answer: { type: "string", minLength: 1 }, actions_taken: { type: "string" } }, ["id", "answer"]),
+  },
 ]
 
 class ToolError extends Error {}
@@ -82,6 +89,19 @@ async function serializeTask(store: TaskStore, task: Task) {
 
 function serializeDoc({ taskIds, ...doc }: Doc) {
   return { ...doc, task_ids: taskIds }
+}
+
+function serializeConsultation(consultation: MuseConsultation) {
+  return {
+    id: consultation.id,
+    task_id: consultation.taskId,
+    question: consultation.question,
+    status: consultation.status,
+    answer: consultation.answer,
+    actions_taken: consultation.actionsTaken,
+    created_time: consultation.createdTime,
+    answered_time: consultation.answeredTime,
+  }
 }
 
 function validateArguments(name: string, args: unknown): Record<string, unknown> {
@@ -156,6 +176,42 @@ async function callTool(name: string, rawArgs: unknown) {
   const args = validateArguments(name, rawArgs)
   if (isDocTool(name)) return callDocTool(name, args)
   const store = await getTaskStore()
+  if (name === "list_pending_consultations") {
+    const pending = await store.listPendingConsultations()
+    return Promise.all(pending.map(async (consultation) => ({
+      id: consultation.id,
+      task_id: consultation.taskId,
+      task_title: (await store.getTask(consultation.taskId))?.title ?? null,
+      question: consultation.question,
+      created_time: consultation.createdTime,
+    })))
+  }
+  if (name === "get_consultation") {
+    const consultation = await store.getConsultation(args.id as string)
+    if (!consultation) throw new ToolError("Consultation not found")
+    const task = await store.getTask(consultation.taskId)
+    if (!task) throw new ToolError("Task not found")
+    const docStore = await getDocStore()
+    const [serializedTask, comments, docs, consultations] = await Promise.all([
+      serializeTask(store, task),
+      store.getTaskComments(task.id),
+      docStore.getDocsForTask(task.id),
+      store.listConsultationsForTask(task.id),
+    ])
+    return {
+      consultation: serializeConsultation(consultation),
+      task: serializedTask,
+      comments: comments.map(({ createdTime, ...comment }) => ({ ...comment, created_time: createdTime })),
+      docs: docs.map(serializeDoc),
+      previous_consultations: consultations
+        .filter((item) => item.id !== consultation.id)
+        .map(serializeConsultation),
+    }
+  }
+  if (name === "answer_consultation") {
+    const consultation = await store.answerConsultation(args.id as string, args.answer as string, args.actions_taken as string | undefined)
+    return serializeConsultation(consultation)
+  }
   if (name === "list_tasks") {
     const tasks = await store.getTasks({
       statuses: args.status ? [args.status as TaskStatus] : statuses.filter((status) => status !== "完了"),

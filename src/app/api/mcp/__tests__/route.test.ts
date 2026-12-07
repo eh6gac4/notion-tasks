@@ -56,11 +56,12 @@ describe("MCP route", () => {
     expect((await rpc("ping")).result).toEqual({})
   })
 
-  it("lists task and document tools with snake_case schemas", async () => {
+  it("lists task, document and consultation tools with snake_case schemas", async () => {
     const { result } = await rpc("tools/list")
     expect(result.tools.map((tool: { name: string }) => tool.name)).toEqual([
       "list_tasks", "get_task", "create_task", "update_task", "complete_task",
       "list_docs", "get_doc", "create_doc", "update_doc", "archive_doc",
+      "list_pending_consultations", "get_consultation", "answer_consultation",
     ])
     expect(result.tools[2].inputSchema.required).toEqual(["title"])
     expect(result.tools[2].inputSchema.properties).toHaveProperty("due_date")
@@ -158,6 +159,54 @@ describe("MCP route", () => {
     expect((await POST(request(body, null))).status).toBe(401)
   })
 
+  it.each(["memory", "D1"])("lists, reads and answers consultations through %s", async (backend) => {
+    if (backend === "D1") {
+      isDevMode.mockReturnValue(false)
+      getContext.mockReturnValue({ env: { DB: createFakeD1() } })
+    }
+    const store = await getTaskStore()
+    const task = await call("create_task", { title: "Consultation task", description: "Context" })
+    const other = await call("create_task", { title: "Other task" })
+    const doc = await call("create_doc", { title: "Linked doc", task_ids: [task.id] })
+    await call("create_doc", { title: "Unlinked doc", task_ids: [other.id] })
+    const comment = await store.createTaskComment(task.id, "Prior comment")
+    const previous = await store.createConsultation(task.id, "Prior question")
+    await store.answerConsultation(previous.id, "Prior answer")
+    const pending = await store.createConsultation(task.id, "New question")
+    await store.createConsultation(other.id, "Other question")
+
+    expect(await call("list_pending_consultations")).toEqual([
+      { id: pending.id, task_id: task.id, task_title: task.title, question: pending.question, created_time: pending.createdTime },
+      expect.objectContaining({ task_id: other.id, task_title: other.title }),
+    ])
+    expect(await call("get_consultation", { id: pending.id })).toEqual({
+      consultation: {
+        id: pending.id, task_id: task.id, question: pending.question, status: "pending",
+        answer: null, actions_taken: null, created_time: pending.createdTime, answered_time: null,
+      },
+      task,
+      docs: [doc],
+      comments: [
+        { id: comment.id, text: comment.text, author: comment.author, created_time: comment.createdTime },
+        expect.objectContaining({ text: "Prior answer", author: "ミウ" }),
+      ],
+      previous_consultations: [expect.objectContaining({ id: previous.id, status: "answered" })],
+    })
+    const answered = await call("answer_consultation", { id: pending.id, answer: "New answer", actions_taken: "Checked the docs" })
+    expect(answered).toMatchObject({
+      id: pending.id, status: "answered", answer: "New answer", actions_taken: "Checked the docs", answered_time: expect.any(String),
+    })
+    expect(await store.getTaskComments(task.id)).toContainEqual(expect.objectContaining({
+      author: "ミウ", text: "New answer\n\n【実施した操作】\nChecked the docs", createdTime: answered.answered_time,
+    }))
+    expect(await call("list_pending_consultations")).toEqual([expect.objectContaining({ task_id: other.id })])
+  })
+
+  it("requires a Bearer token for consultation tools", async () => {
+    const body = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_pending_consultations" } }
+    expect((await POST(request(body, null))).status).toBe(401)
+  })
+
   it("includes null status in D1 without changing default store filtering", async () => {
     isDevMode.mockReturnValue(false)
     getContext.mockReturnValue({ env: { DB: createFakeD1() } })
@@ -189,6 +238,11 @@ describe("MCP route", () => {
     ["create_doc", { title: "x", task_id: "mock-1" }],
     ["create_doc", { body: "Missing title" }],
     ["get_doc", { id: "missing" }],
+    ["list_pending_consultations", { limit: 1 }],
+    ["get_consultation", { id: "missing" }],
+    ["answer_consultation", { id: "", answer: "answer" }],
+    ["answer_consultation", { id: "id", answer: " " }],
+    ["answer_consultation", { id: "id", answer: "answer", actions_taken: 1 }],
     ["unknown_tool", {}],
   ])("returns tool errors for %s %j", async (name, args) => {
     const { result } = await rpc("tools/call", { name, arguments: args })
@@ -213,13 +267,14 @@ describe("MCP route", () => {
     expect(GET(new Request("https://example.com/api/mcp", { headers: { Authorization: `Bearer ${token}` } })).status).toBe(405)
   })
 
-  it("excludes only the MCP endpoint from session middleware", () => {
+  it("excludes the exact MCP and public pending-count paths from session middleware", () => {
     const source = readFileSync("middleware.ts", "utf8")
     const matcher = JSON.parse(source.match(/matcher: (\[.*\]),/)![1])
-    for (const url of ["/api/mcp", "/api/mcp/"]) {
+    const pendingCountPath = "/api/muse-consultations/pending-count"
+    for (const url of ["/api/mcp", "/api/mcp/", pendingCountPath, `${pendingCountPath}/`]) {
       expect(unstable_doesMiddlewareMatch({ config: { matcher }, nextConfig: {}, url })).toBe(false)
     }
-    for (const url of ["/", "/api/mcp-other", "/api/mcp/private", "/api/passkeys"]) {
+    for (const url of ["/", "/api/mcp-other", "/api/mcp/private", "/api/passkeys", `${pendingCountPath}-other`, `${pendingCountPath}/private`]) {
       expect(unstable_doesMiddlewareMatch({ config: { matcher }, nextConfig: {}, url })).toBe(true)
     }
   })

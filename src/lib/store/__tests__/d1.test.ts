@@ -126,6 +126,59 @@ describe("D1TaskStore", () => {
     expect(comments[1].author).toBe("Unknown")
   })
 
+  it("相談を作成し、タスク別と回答待ちを作成時刻の昇順で取得する", async () => {
+    const task = await store.createTask({ title: "相談元" })
+    const other = await store.createTask({ title: "別タスク" })
+    const newer = await store.createConsultation(task.id, "新しい質問")
+    const older = await store.createConsultation(task.id, "古い質問")
+    const unrelated = await store.createConsultation(other.id, "別の質問")
+    await db.prepare(`UPDATE muse_consultations SET created_time = ? WHERE id = ?`)
+      .bind("2000-01-01T00:00:00.000Z", older.id).run()
+
+    expect(newer).toEqual({
+      id: expect.any(String), taskId: task.id, question: "新しい質問", status: "pending",
+      answer: null, actionsTaken: null, createdTime: expect.any(String), answeredTime: null,
+    })
+    expect(await store.getConsultation(newer.id)).toEqual(newer)
+    expect((await store.listConsultationsForTask(task.id)).map((item) => item.id)).toEqual([older.id, newer.id])
+    expect((await store.listPendingConsultations()).map((item) => item.id)).toEqual([older.id, newer.id, unrelated.id])
+  })
+
+  it.each([
+    { actionsTaken: "確認した手順", text: "回答\n\n【実施した操作】\n確認した手順" },
+    { actionsTaken: undefined, text: "回答" },
+    { actionsTaken: " \n ", text: "回答" },
+  ])("相談への回答を保存し、ミウのコメントを追加する ($actionsTaken)", async ({ actionsTaken, text }) => {
+    const task = await store.createTask({ title: "相談元" })
+    const consultation = await store.createConsultation(task.id, "質問")
+
+    const answered = await store.answerConsultation(consultation.id, "回答", actionsTaken)
+
+    expect(answered).toEqual({
+      ...consultation, status: "answered", answer: "回答", actionsTaken: actionsTaken ?? null,
+      answeredTime: expect.any(String),
+    })
+    expect(await store.listConsultationsForTask(task.id)).toEqual([answered])
+    expect(await store.listPendingConsultations()).toEqual([])
+    expect(await store.getTaskComments(task.id)).toEqual([{
+      id: expect.any(String), text, author: "ミウ", createdTime: answered.answeredTime,
+    }])
+  })
+
+  it("存在しない相談に回答するとエラーになる", async () => {
+    await expect(store.answerConsultation("missing", "回答")).rejects.toThrow("Consultation not found")
+  })
+
+  it("コメント追加に失敗すると相談は回答待ちのまま残る", async () => {
+    const task = await store.createTask({ title: "相談元" })
+    const consultation = await store.createConsultation(task.id, "質問")
+    await db.prepare(`CREATE TRIGGER reject_comment BEFORE INSERT ON task_comments
+      BEGIN SELECT RAISE(ABORT, 'comment failed'); END`).run()
+
+    await expect(store.answerConsultation(consultation.id, "回答")).rejects.toThrow("comment failed")
+    expect(await store.getConsultation(consultation.id)).toEqual(consultation)
+  })
+
   it("本文の更新が getTaskBlocks に反映される", async () => {
     const task = await store.createTask({ title: "t", body: "before" })
     await store.updateTaskBlocks(task.id, "after")
