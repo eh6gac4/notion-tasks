@@ -1,6 +1,7 @@
 import type { CreateDocInput, Doc, UpdateDocInput } from "@/types/doc"
 import type {
   CreateTaskInput,
+  MuseConsultation,
   Task,
   TaskAttachment,
   TaskComment,
@@ -30,6 +31,12 @@ export interface TaskStore {
 
   getTaskComments(id: string): Promise<TaskComment[]>
   createTaskComment(id: string, text: string, author?: string): Promise<TaskComment>
+
+  createConsultation(taskId: string, question: string): Promise<MuseConsultation>
+  getConsultation(id: string): Promise<MuseConsultation | null>
+  listConsultationsForTask(taskId: string): Promise<MuseConsultation[]>
+  listPendingConsultations(): Promise<MuseConsultation[]>
+  answerConsultation(id: string, answer: string, actionsTaken?: string): Promise<MuseConsultation>
 
   /** 添付ファイル。戻り値は更新後の全件。 */
   uploadTaskAttachment(taskId: string, file: File): Promise<TaskAttachment[]>

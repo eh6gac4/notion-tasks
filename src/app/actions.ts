@@ -6,7 +6,7 @@ import { redirect } from "next/navigation"
 import { auth } from "@/auth"
 import { getTaskStore } from "@/lib/store"
 import { isDevMode, requireAuth } from "@/lib/require-auth"
-import type { AdvancedFilter, SortConfig, Task, TaskAttachment, TaskStatus, TaskComment, CreateTaskInput, UpdateTaskInput } from "@/types/task"
+import type { AdvancedFilter, SortConfig, Task, TaskAttachment, TaskStatus, TaskComment, CreateTaskInput, UpdateTaskInput, MuseConsultation } from "@/types/task"
 
 // Server Action の例外は production だとメッセージがマスクされるため、
 // 原因メッセージだけを平文の Error に載せ直してクライアントへ渡す。
@@ -105,6 +105,18 @@ export async function createTaskCommentAction(id: string, text: string): Promise
   const session = await auth()
   if (!session?.user) redirect("/login")
   return (await getTaskStore()).createTaskComment(id, text, session.user.name ?? "Unknown")
+}
+
+export async function getConsultationsAction(taskId: string): Promise<MuseConsultation[]> {
+  await requireAuth()
+  return (await getTaskStore()).listConsultationsForTask(taskId)
+}
+
+export async function createConsultationAction(taskId: string, question: string): Promise<MuseConsultation> {
+  await requireAuth()
+  const text = question.trim()
+  if (!text) throw new Error("相談内容を入力してください。")
+  return (await getTaskStore()).createConsultation(taskId, text)
 }
 
 export async function uploadTaskAttachmentAction(

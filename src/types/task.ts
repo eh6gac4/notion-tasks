@@ -85,6 +85,17 @@ export type TaskComment = {
   createdTime: string
 }
 
+export type MuseConsultation = {
+  id: string
+  taskId: string
+  question: string
+  status: "pending" | "answered"
+  answer: string | null
+  actionsTaken: string | null
+  createdTime: string
+  answeredTime: string | null
+}
+
 export type DueDateMode = "any" | "with" | "overdue" | "without"
 
 export type AdvancedFilter = {

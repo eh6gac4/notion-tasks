@@ -2,6 +2,7 @@ import type { D1Database, R2Bucket } from "@cloudflare/workers-types"
 import { IMAGE_EXT_RE, INITIAL_STATUSES, PRIORITY_ORDER } from "@/constants/task"
 import type {
   CreateTaskInput,
+  MuseConsultation,
   Task,
   TaskAttachment,
   TaskComment,
@@ -38,6 +39,30 @@ type AttachmentRow = {
   r2_key: string
   content_type: string
   size: number
+}
+
+type ConsultationRow = {
+  id: string
+  task_id: string
+  question: string
+  status: MuseConsultation["status"]
+  answer: string | null
+  actions_taken: string | null
+  created_time: string
+  answered_time: string | null
+}
+
+function rowToConsultation(row: ConsultationRow): MuseConsultation {
+  return {
+    id: row.id,
+    taskId: row.task_id,
+    question: row.question,
+    status: row.status,
+    answer: row.answer,
+    actionsTaken: row.actions_taken,
+    createdTime: row.created_time,
+    answeredTime: row.answered_time,
+  }
 }
 
 // recurring-d1.ts も同じ DB へ書くため、created_time / last_edited_time の
@@ -385,6 +410,56 @@ export class D1TaskStore implements TaskStore, AttachmentReadableStore {
       .bind(comment.id, id, comment.text, comment.author, comment.createdTime)
       .run()
     return comment
+  }
+
+  // --- ミウに相談 ---
+
+  async createConsultation(taskId: string, question: string): Promise<MuseConsultation> {
+    const row = await this.db
+      .prepare(`INSERT INTO muse_consultations (id, task_id, question, created_time) VALUES (?, ?, ?, ?) RETURNING *`)
+      .bind(newId(), taskId, question, nowIso())
+      .first<ConsultationRow>()
+    if (!row) throw new Error("Consultation creation failed")
+    return rowToConsultation(row)
+  }
+
+  async getConsultation(id: string): Promise<MuseConsultation | null> {
+    const row = await this.db.prepare(`SELECT * FROM muse_consultations WHERE id = ?`).bind(id).first<ConsultationRow>()
+    return row ? rowToConsultation(row) : null
+  }
+
+  async listConsultationsForTask(taskId: string): Promise<MuseConsultation[]> {
+    const res = await this.db
+      .prepare(`SELECT * FROM muse_consultations WHERE task_id = ? ORDER BY created_time`)
+      .bind(taskId)
+      .all<ConsultationRow>()
+    return (res.results ?? []).map(rowToConsultation)
+  }
+
+  async listPendingConsultations(): Promise<MuseConsultation[]> {
+    const res = await this.db
+      .prepare(`SELECT * FROM muse_consultations WHERE status = 'pending' ORDER BY created_time`)
+      .all<ConsultationRow>()
+    return (res.results ?? []).map(rowToConsultation)
+  }
+
+  async answerConsultation(id: string, answer: string, actionsTaken?: string): Promise<MuseConsultation> {
+    const answeredTime = nowIso()
+    const text = actionsTaken?.trim() ? `${answer}\n\n【実施した操作】\n${actionsTaken}` : answer
+    const [updated] = await this.db.batch<ConsultationRow>([
+      this.db
+        .prepare(`UPDATE muse_consultations
+          SET status = 'answered', answer = ?, actions_taken = ?, answered_time = ?
+          WHERE id = ? RETURNING *`)
+        .bind(answer, actionsTaken ?? null, answeredTime, id),
+      this.db
+        .prepare(`INSERT INTO task_comments (id, task_id, text, author, created_time)
+          SELECT ?, task_id, ?, 'ミウ', ? FROM muse_consultations WHERE id = ?`)
+        .bind(newId(), text, answeredTime, id),
+    ])
+    const row = updated.results?.[0]
+    if (!row) throw new Error(`Consultation not found: ${id}`)
+    return rowToConsultation(row)
   }
 
   // --- 添付ファイル ---

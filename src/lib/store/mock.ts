@@ -23,6 +23,11 @@ export const mockTaskStore: TaskStore = {
   async updateTaskBlocks(id, markdown) { mock.updateMockTaskBlocks(id, markdown) },
   async getTaskComments(id) { return mock.getMockTaskComments(id) },
   async createTaskComment(id, text) { return mock.addMockTaskComment(id, text) },
+  async createConsultation(taskId, question) { return mock.createMockConsultation(taskId, question) },
+  async getConsultation(id) { return mock.getMockConsultation(id) },
+  async listConsultationsForTask(taskId) { return mock.listMockConsultationsForTask(taskId) },
+  async listPendingConsultations() { return mock.listMockPendingConsultations() },
+  async answerConsultation(id, answer, actionsTaken) { return mock.answerMockConsultation(id, answer, actionsTaken) },
   async uploadTaskAttachment(id, file) { return mock.addMockTaskAttachment(id, file) },
   async removeTaskAttachment(id, index) { return mock.removeMockTaskAttachment(id, index) },
 }
