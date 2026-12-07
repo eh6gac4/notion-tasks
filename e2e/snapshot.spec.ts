@@ -10,6 +10,14 @@ function debugMasks(page: Page): Locator[] {
   return [page.locator("[data-testid='version-tag']"), page.locator("[data-testid='debug-panel']")]
 }
 
+// カレンダー画面には dataset.hydrated マーカーが無いため waitForHydration は使わず、
+// セルの表示を到達点にする。クリックはハイドレーション前に取りこぼすことがあるので、
+// 状態変化が観測できない場合はループ側で再クリックする前提で進める。
+async function openCalendar(page: Page) {
+  await page.goto("/calendar")
+  await expect(page.locator("[data-date]").first()).toBeVisible()
+}
+
 test.describe("視覚回帰", () => {
   test.beforeEach(async ({ page }) => {
     await resetAndOpenHome(page)
@@ -32,5 +40,49 @@ test.describe("視覚回帰", () => {
     await page.locator(`${BOARD} ${TASK_ITEM} [data-testid='task-title']`).first().click()
     await page.locator("[data-testid='task-detail']").waitFor({ state: "visible", timeout: 5_000 })
     await expect(page).toHaveScreenshot("detail-sheet.png", { fullPage: true, mask: debugMasks(page) })
+  })
+
+  test("calendar: 週表示", async ({ page }) => {
+    await openCalendar(page)
+    // 表示順が今日から始まる週もあるので、先頭セルの日付が変わるたびに比較する。
+    const firstDay = page.locator("[data-date]").first()
+    const target = "2026-04-20"
+    for (let step = 0; step < 80; step++) {
+      const date = (await firstDay.getAttribute("data-date"))!
+      if (date === target) break
+      await page.getByRole("button", { name: date > target ? "前へ" : "次へ", exact: true }).click()
+      // クリックを取りこぼした場合は次の周回で同じ移動を再試行する。
+      await expect(firstDay).not.toHaveAttribute("data-date", date, { timeout: 2_000 }).catch(() => {})
+    }
+    await expect(firstDay).toHaveAttribute("data-date", target)
+    await expect(page.getByRole("button", { name: /ルーターのファームウェア更新/ })).toBeVisible()
+    await expect(page).toHaveScreenshot("calendar-week-mobile.png", { fullPage: true, mask: debugMasks(page) })
+  })
+
+  test("calendar: 月表示", async ({ page }) => {
+    await openCalendar(page)
+    const heading = page.locator("h2")
+    const monthLabel = /^(\d{4})年(\d{1,2})月$/
+    const target = "2026年4月"
+    const monthButton = page.getByRole("group", { name: "表示形式" }).getByRole("button", { name: "月", exact: true })
+    await expect(async () => {
+      await monthButton.click()
+      await expect(heading).toHaveText(monthLabel, { timeout: 1_000 })
+    }).toPass({ timeout: 15_000 })
+    for (let step = 0; step < 36; step++) {
+      const label = await heading.innerText()
+      if (label === target) break
+      const [, year, month] = label.match(monthLabel)!
+      const direction = Number(year) * 12 + Number(month) > 2026 * 12 + 4 ? "前へ" : "次へ"
+      await page.getByRole("button", { name: direction, exact: true }).click()
+      await expect(heading).not.toHaveText(label, { timeout: 2_000 }).catch(() => {})
+    }
+    await expect(heading).toHaveText(target)
+    const selectedDayList = page.getByTestId("selected-day-list")
+    await expect(async () => {
+      await page.getByRole("button", { name: "2026-04-25 を選択", exact: true }).click()
+      await expect(selectedDayList).toContainText("ルーターのファームウェア更新", { timeout: 1_000 })
+    }).toPass({ timeout: 15_000 })
+    await expect(page).toHaveScreenshot("calendar-month-mobile.png", { fullPage: true, mask: debugMasks(page) })
   })
 })
