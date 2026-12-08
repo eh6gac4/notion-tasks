@@ -1,16 +1,22 @@
 "use client"
 
 import { createContext, useContext, useEffect, useState } from "react"
+import { parseCalendarView, type CalendarViewMode } from "@/lib/calendar-view"
 import { parseHomeScreen, type HomeScreen } from "@/lib/home-screen"
 
 export type AppSettings = {
   debugVisible: boolean
   homeScreen: HomeScreen
+  calendarDefaultView: CalendarViewMode
 }
 
 // 通常利用時はデバッグ UI を見せたくないので、初期値は OFF。
 // ユーザーが設定で ON にした場合は localStorage で永続化される。
-const DEFAULT_SETTINGS: AppSettings = { debugVisible: false, homeScreen: "board" }
+const DEFAULT_SETTINGS: AppSettings = {
+  debugVisible: false,
+  homeScreen: "board",
+  calendarDefaultView: "week",
+}
 const STORAGE_KEY = "app-settings"
 
 type SettingsContextValue = {
@@ -36,7 +42,12 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       if (!raw) return
       const parsed = JSON.parse(raw) as Partial<AppSettings> | null
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSettings({ ...DEFAULT_SETTINGS, ...parsed, homeScreen: parseHomeScreen(parsed?.homeScreen) })
+      setSettings({
+        ...DEFAULT_SETTINGS,
+        ...parsed,
+        homeScreen: parseHomeScreen(parsed?.homeScreen),
+        calendarDefaultView: parseCalendarView(parsed?.calendarDefaultView),
+      })
     } catch {
       // 読み込みに失敗した場合はデフォルトを維持する
     } finally {
