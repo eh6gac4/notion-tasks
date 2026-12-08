@@ -1,6 +1,6 @@
 "use client"
 
-import { startTransition, useCallback, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react"
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react"
 import { updateTaskAction } from "@/app/actions"
 import { fetchCalendarDataAction } from "@/app/calendar/actions"
 import {
@@ -14,15 +14,16 @@ import {
   shiftMonth,
   shiftWeek,
 } from "@/lib/calendar"
+import type { CalendarViewMode } from "@/lib/calendar-view"
 import { formatDueShort, isOverdue, parseDue } from "@/lib/due-date"
 import { todayInTokyo } from "@/lib/recurrence"
 import type { Task } from "@/types/task"
+import { useSettings } from "./SettingsContext"
 import { TaskDetail } from "./TaskDetail"
 import { TaskFormSheet } from "./TaskFormSheet"
 import { TasksRefreshProvider } from "./TasksRefreshContext"
 
 type CalendarData = Awaited<ReturnType<typeof fetchCalendarDataAction>>
-type View = "month" | "week"
 type Gesture = { pointerId: number; startX: number; startY: number; dragging: boolean }
 type DragPreview = { title: string; x: number; y: number; targetDate: string | null }
 type DueChange = { taskId: string; due: string }
@@ -68,8 +69,9 @@ const clientSnapshot = () => true
 const serverSnapshot = () => false
 
 export function CalendarView({ initialData, initialToday }: { initialData: CalendarData; initialToday: string }) {
+  const { settings: { calendarDefaultView }, loaded } = useSettings()
   const [data, setData] = useState(initialData)
-  const [view, setView] = useState<View>("week")
+  const [view, setView] = useState<CalendarViewMode>("week")
   const [today, setToday] = useState(initialToday)
   const [date, setDate] = useState(initialToday)
   const [selectedDate, setSelectedDate] = useState(initialToday)
@@ -80,7 +82,14 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
   const [error, setError] = useState<string | null>(null)
   const gesture = useRef<Gesture | null>(null)
   const refreshRequest = useRef(0)
+  const initialViewHandled = useRef(false)
   const hydrated = useSyncExternalStore(subscribeToHydration, clientSnapshot, serverSnapshot)
+
+  useEffect(() => {
+    if (!loaded || initialViewHandled.current) return
+    initialViewHandled.current = true
+    setView(calendarDefaultView)
+  }, [loaded, calendarDefaultView])
 
   const { tasks, tagOptions, locationOptions } = data
   const activeTask = tasks.find((task) => task.id === selectedTask?.id) ?? selectedTask
@@ -122,7 +131,12 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
     if (!isMonth && date.slice(0, 7) !== selectedDate.slice(0, 7)) {
       setSelectedDate(defaultSelectedDate(date, today))
     }
-    setView("month")
+    changeView("month")
+  }
+
+  function changeView(nextView: CalendarViewMode) {
+    initialViewHandled.current = true
+    setView(nextView)
   }
 
   function goToToday() {
@@ -228,7 +242,7 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
           </div>
           <div className="flex items-center" role="group" aria-label="表示形式">
             <button type="button" className={`${TOOLBAR_BUTTON} aria-pressed:bg-[var(--accent-soft)]`} aria-pressed={isMonth} onClick={showMonth}>月</button>
-            <button type="button" className={`${TOOLBAR_BUTTON} border-l-0 aria-pressed:bg-[var(--accent-soft)]`} aria-pressed={!isMonth} onClick={() => setView("week")}>週</button>
+            <button type="button" className={`${TOOLBAR_BUTTON} border-l-0 aria-pressed:bg-[var(--accent-soft)]`} aria-pressed={!isMonth} onClick={() => changeView("week")}>週</button>
           </div>
           <h2 className="w-full text-sm text-[var(--text)] sm:order-first sm:w-auto" aria-live="polite">
             {isMonth ? formatMonthLabel(date) : formatWeekLabel(weekDates)}
@@ -312,7 +326,7 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
                         aria-label={`${cellDate} の残り ${remaining} 件を週表示で見る`}
                         onClick={() => {
                           setDate(cellDate)
-                          setView("week")
+                          changeView("week")
                         }}
                       >
                         +{remaining}件

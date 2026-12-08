@@ -3,6 +3,7 @@ import { act, render, screen, fireEvent, within } from "@testing-library/react"
 import { updateTaskAction } from "@/app/actions"
 import { fetchCalendarDataAction } from "@/app/calendar/actions"
 import { CalendarView } from "@/components/CalendarView"
+import { SettingsProvider, useSettings } from "@/components/SettingsContext"
 import { buildDue } from "@/lib/due-date"
 import type { Task } from "@/types/task"
 
@@ -81,6 +82,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  localStorage.clear()
   vi.useRealTimers()
   Reflect.deleteProperty(document, "elementFromPoint")
   for (const name of Object.keys(pointerCaptureMethods)) {
@@ -104,6 +106,48 @@ describe("CalendarView", () => {
     expect(screen.getByRole("button", { name: "週" })).toHaveAttribute("aria-pressed", "true")
     expect(screen.getByRole("button", { name: "月" })).toHaveAttribute("aria-pressed", "false")
     expect(screen.queryByTestId("selected-day-list")).not.toBeInTheDocument()
+  })
+
+  it.each([
+    { value: "month", label: "月", otherLabel: "週", days: 42 },
+    { value: "week", label: "週", otherLabel: "月", days: 7 },
+  ])("保存済みの設定が $value の場合は $label 表示で開く", ({ value, label, otherLabel, days }) => {
+    localStorage.setItem("app-settings", JSON.stringify({ calendarDefaultView: value }))
+    const { container } = render(
+      <SettingsProvider>
+        <CalendarView initialData={initialData} initialToday={TODAY} />
+      </SettingsProvider>,
+    )
+
+    expect(screen.getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByRole("button", { name: otherLabel })).toHaveAttribute("aria-pressed", "false")
+    expect(container.querySelectorAll("[data-date]")).toHaveLength(days)
+  })
+
+  it("手動で月表示に切り替えた後は初期表示の設定が変わっても月表示を保つ", () => {
+    function ChangeDefaultView() {
+      const { update } = useSettings()
+      return (
+        <>
+          <button onClick={() => update({ calendarDefaultView: "month" })}>初期表示を月に設定</button>
+          <button onClick={() => update({ calendarDefaultView: "week" })}>初期表示を週に設定</button>
+        </>
+      )
+    }
+
+    render(
+      <SettingsProvider>
+        <CalendarView initialData={initialData} initialToday={TODAY} />
+        <ChangeDefaultView />
+      </SettingsProvider>,
+    )
+
+    const monthButton = screen.getByRole("button", { name: "月" })
+    fireEvent.click(monthButton)
+    fireEvent.click(screen.getByRole("button", { name: "初期表示を月に設定" }))
+    fireEvent.click(screen.getByRole("button", { name: "初期表示を週に設定" }))
+
+    expect(monthButton).toHaveAttribute("aria-pressed", "true")
   })
 
   it("月表示ではタスクのあるセルに最大3個のドットと全件数を表示する", () => {

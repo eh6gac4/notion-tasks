@@ -10,6 +10,11 @@ const HOME_SCREEN_OPTIONS = [
   { value: "calendar", label: "カレンダー" },
 ] as const
 
+const CALENDAR_VIEW_OPTIONS = [
+  { value: "week", label: "週" },
+  { value: "month", label: "月" },
+] as const
+
 export function Settings() {
   const [open, setOpen] = useState(false)
   const swipeBackRef = useSwipeBack<HTMLDivElement>({ onBack: () => setOpen(false), disabled: !open, pcBreakpoint: 1024 })
@@ -83,6 +88,27 @@ export function Settings() {
                     data-testid={`home-screen-${value}`}
                     aria-pressed={settings.homeScreen === value}
                     onClick={() => update({ homeScreen: value })}
+                    className="min-h-8 border border-[var(--border-strong)] bg-[var(--surface-2)] px-2 text-xs text-[var(--text-dim)] transition-colors hover:border-[var(--accent)] aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--accent)] aria-pressed:text-white"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 py-3 border-t border-[var(--border)]">
+              <div className="flex flex-col gap-1">
+                <span id="calendar-default-view-label" className="text-sm text-[var(--text)]">カレンダーの初期表示</span>
+                <span className="text-xs text-[var(--text-faint)]">この端末でカレンダーを開いたときの表示形式</span>
+              </div>
+              <div role="group" aria-labelledby="calendar-default-view-label" className="flex shrink-0 gap-1">
+                {CALENDAR_VIEW_OPTIONS.map(({ value, label }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    data-testid={`calendar-default-view-${value}`}
+                    aria-pressed={settings.calendarDefaultView === value}
+                    onClick={() => update({ calendarDefaultView: value })}
                     className="min-h-8 border border-[var(--border-strong)] bg-[var(--surface-2)] px-2 text-xs text-[var(--text-dim)] transition-colors hover:border-[var(--accent)] aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--accent)] aria-pressed:text-white"
                   >
                     {label}

@@ -26,7 +26,11 @@ describe("SettingsContext の初期画面", () => {
     localStorage.setItem(STORAGE_KEY, '{"debugVisible":true}')
     const { result } = renderHook(useSettings, { wrapper: SettingsProvider })
 
-    expect(result.current.settings).toEqual({ debugVisible: true, homeScreen: "board" })
+    expect(result.current.settings).toEqual({
+      debugVisible: true,
+      homeScreen: "board",
+      calendarDefaultView: "week",
+    })
   })
 
   it("不正な初期画面の設定はボードに戻す", () => {
@@ -52,5 +56,46 @@ describe("SettingsContext の初期画面", () => {
     expect(result.current.settings.homeScreen).toBe("calendar")
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")
     expect(saved).toMatchObject({ homeScreen: "calendar" })
+  })
+})
+
+describe("SettingsContext のカレンダーの初期表示", () => {
+  beforeEach(() => localStorage.clear())
+
+  it("保存値がない場合は週表示を使う", () => {
+    const { result } = renderHook(useSettings, { wrapper: SettingsProvider })
+
+    expect(result.current.settings.calendarDefaultView).toBe("week")
+  })
+
+  it("保存済みの月表示を復元する", () => {
+    localStorage.setItem(STORAGE_KEY, '{"calendarDefaultView":"month"}')
+    const { result } = renderHook(useSettings, { wrapper: SettingsProvider })
+
+    expect(result.current.settings.calendarDefaultView).toBe("month")
+  })
+
+  it("不正な表示形式には週表示を使う", () => {
+    localStorage.setItem(STORAGE_KEY, '{"calendarDefaultView":"bogus"}')
+    const { result } = renderHook(useSettings, { wrapper: SettingsProvider })
+
+    expect(result.current.settings.calendarDefaultView).toBe("week")
+  })
+
+  it("月表示を保存しても従来の設定を引き継ぐ", () => {
+    localStorage.setItem(STORAGE_KEY, '{"debugVisible":true,"homeScreen":"calendar"}')
+    const { result } = renderHook(useSettings, { wrapper: SettingsProvider })
+
+    expect(result.current.settings).toEqual({
+      debugVisible: true,
+      homeScreen: "calendar",
+      calendarDefaultView: "week",
+    })
+
+    act(() => result.current.update({ calendarDefaultView: "month" }))
+
+    const expected = { debugVisible: true, homeScreen: "calendar", calendarDefaultView: "month" }
+    expect(result.current.settings).toEqual(expected)
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")).toEqual(expected)
   })
 })
