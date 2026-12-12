@@ -38,7 +38,10 @@ fi
 # コンテナ内も呼び出したユーザーで動かす。root のままだと .next/ や
 # test-results/ が root 所有で残り、以降ホストの dev サーバーが
 # 「lockfile を作れない」で起動しなくなる。
-exec docker run --rm --network host \
+# --shm-size: コンテナの /dev/shm は既定 64MB で、縦長ページの fullPage 撮影時に
+# ブラウザが共有メモリ不足で落ちる (calendar のような画面内ページは無事でも
+# board / detail で落ちる)。2GB に広げて撮影を安定させる。
+exec docker run --rm --network host --shm-size=2gb \
   "${MOUNTS[@]}" -w "$ROOT" \
   --user "$(id -u):$(id -g)" \
   -e CI=1 -e HOME=/tmp \
