@@ -86,6 +86,17 @@ jobs:
           AUTH_SECRET: ci-playwright-not-a-real-secret
           NEXTAUTH_URL: http://localhost:3000
 
+      # 生成・照合が失敗したときの診断用に、レポートと差分画像を残す。
+      - name: Upload baseline report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-baseline-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
       # PR 本文に差分ファイルの一覧を載せるため、変更パスを収集する。
       # porcelain 形式は "XY <path>" (未追跡は "?? <path>") なので先頭3文字を落とす。
       - name: Collect changed baseline files
