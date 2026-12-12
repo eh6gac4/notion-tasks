@@ -100,12 +100,38 @@ function renderMonth(data = initialData) {
 }
 
 describe("CalendarView", () => {
-  it("初期表示は週表示になる", () => {
-    render(<CalendarView initialData={initialData} initialToday={TODAY} />)
+  it("初期の週表示は今日から連続する7日とその範囲を表示する", () => {
+    const { container } = render(<CalendarView initialData={initialData} initialToday={TODAY} />)
 
     expect(screen.getByRole("button", { name: "週" })).toHaveAttribute("aria-pressed", "true")
     expect(screen.getByRole("button", { name: "月" })).toHaveAttribute("aria-pressed", "false")
     expect(screen.queryByTestId("selected-day-list")).not.toBeInTheDocument()
+    const cells = Array.from(container.querySelectorAll<HTMLElement>("[data-date]"))
+    expect(cells.map((cell) => cell.dataset.date)).toEqual([
+      TODAY, NEXT_DAY, "2026-04-17", "2026-04-18", "2026-04-19", "2026-04-20", "2026-04-21",
+    ])
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("2026/04/15 – 04/21")
+
+    const weekdays = ["水", "木", "金", "土", "日", "月", "火"]
+    const header = cells[0].parentElement?.previousElementSibling
+    expect(header).toHaveClass("grid-cols-7", "md:grid")
+    expect(Array.from(header!.children, (day) => day.textContent)).toEqual(weekdays)
+    cells.forEach((cell, index) => {
+      expect(within(cell).getByText(weekdays[index], { exact: true })).toBeInTheDocument()
+    })
+  })
+
+  it("週表示は7日ずつ移動し、今日を押すと今日を起点に戻る", () => {
+    render(<CalendarView initialData={initialData} initialToday={TODAY} />)
+    const heading = screen.getByRole("heading", { level: 2 })
+
+    fireEvent.click(screen.getByRole("button", { name: "次へ" }))
+    expect(heading).toHaveTextContent("2026/04/22 – 04/28")
+    fireEvent.click(screen.getByRole("button", { name: "前へ" }))
+    fireEvent.click(screen.getByRole("button", { name: "前へ" }))
+    expect(heading).toHaveTextContent("2026/04/08 – 04/14")
+    fireEvent.click(screen.getByRole("button", { name: "今日" }))
+    expect(heading).toHaveTextContent("2026/04/15 – 04/21")
   })
 
   it.each([

@@ -6,10 +6,9 @@ import { fetchCalendarDataAction } from "@/app/calendar/actions"
 import {
   formatMonthLabel,
   getMonthDates,
-  getWeekDates,
+  getRollingWeekDates,
   groupTasksByDate,
   mondayFirstWeekdayIndex,
-  rotateDatesStartingAt,
   shiftDueDate,
   shiftMonth,
   shiftWeek,
@@ -94,8 +93,7 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
   const { tasks, tagOptions, locationOptions } = data
   const activeTask = tasks.find((task) => task.id === selectedTask?.id) ?? selectedTask
   const isMonth = view === "month"
-  const weekDates = isMonth ? [] : getWeekDates(date)
-  const dates = isMonth ? getMonthDates(date) : rotateDatesStartingAt(weekDates, today)
+  const dates = isMonth ? getMonthDates(date) : getRollingWeekDates(date)
   const headerWeekdays = isMonth ? WEEKDAYS.map((_, index) => index) : dates.map(mondayFirstWeekdayIndex)
   const tasksByDate = useMemo(() => {
     if (!hydrated) return new Map<string, Task[]>()
@@ -245,7 +243,7 @@ export function CalendarView({ initialData, initialToday }: { initialData: Calen
             <button type="button" className={`${TOOLBAR_BUTTON} border-l-0 aria-pressed:bg-[var(--accent-soft)]`} aria-pressed={!isMonth} onClick={() => changeView("week")}>週</button>
           </div>
           <h2 className="w-full text-sm text-[var(--text)] sm:order-first sm:w-auto" aria-live="polite">
-            {isMonth ? formatMonthLabel(date) : formatWeekLabel(weekDates)}
+            {isMonth ? formatMonthLabel(date) : formatWeekLabel(dates)}
           </h2>
         </div>
 

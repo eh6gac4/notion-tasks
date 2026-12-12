@@ -43,18 +43,19 @@ test.describe("視覚回帰", () => {
   })
 
   test("calendar: 週表示", async ({ page }) => {
+    // 「今日」で起点を固定し、1週戻って基準画像と同じ範囲を表示する。
+    await page.clock.setFixedTime(new Date("2026-04-27T03:00:00Z"))
     await openCalendar(page)
-    // 表示順が今日から始まる週もあるので、先頭セルの日付が変わるたびに比較する。
     const firstDay = page.locator("[data-date]").first()
-    const target = "2026-04-20"
-    for (let step = 0; step < 80; step++) {
-      const date = (await firstDay.getAttribute("data-date"))!
-      if (date === target) break
-      await page.getByRole("button", { name: date > target ? "前へ" : "次へ", exact: true }).click()
-      // クリックを取りこぼした場合は次の周回で同じ移動を再試行する。
-      await expect(firstDay).not.toHaveAttribute("data-date", date, { timeout: 2_000 }).catch(() => {})
-    }
-    await expect(firstDay).toHaveAttribute("data-date", target)
+    await expect(async () => {
+      await page.getByRole("button", { name: "今日", exact: true }).click()
+      await expect(firstDay).toHaveAttribute("data-date", "2026-04-27", { timeout: 1_000 })
+    }).toPass({ timeout: 15_000 })
+    await expect(async () => {
+      if (await firstDay.getAttribute("data-date") === "2026-04-20") return
+      await page.getByRole("button", { name: "前へ", exact: true }).click()
+      await expect(firstDay).toHaveAttribute("data-date", "2026-04-20", { timeout: 1_000 })
+    }).toPass({ timeout: 15_000 })
     await expect(page.getByRole("button", { name: /ルーターのファームウェア更新/ })).toBeVisible()
     await expect(page).toHaveScreenshot("calendar-week-mobile.png", { fullPage: true, mask: debugMasks(page) })
   })

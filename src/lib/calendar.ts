@@ -11,10 +11,8 @@ export function getWeekDates(date: string): string[] {
   return Array.from({ length: 7 }, (_, day) => shiftDateKey(date, day - daysSinceMonday))
 }
 
-export function rotateDatesStartingAt(dates: string[], startDate: string): string[] {
-  const startIndex = dates.indexOf(startDate)
-  if (startIndex === -1) return dates.slice()
-  return [...dates.slice(startIndex), ...dates.slice(0, startIndex)]
+export function getRollingWeekDates(date: string): string[] {
+  return Array.from({ length: 7 }, (_, day) => shiftDateKey(date, day))
 }
 
 export function getMonthDates(date: string): string[] {
