@@ -1,6 +1,6 @@
 import { cookies } from "next/headers"
-import Link from "next/link"
 import { auth, signOut } from "@/auth"
+import { AppHeader } from "@/components/AppHeader"
 import { TaskManager } from "@/components/TaskManager"
 import { HydrationCheck } from "@/components/HydrationCheck"
 import { HomeScreenRedirect } from "@/components/HomeScreenRedirect"
@@ -41,37 +41,20 @@ export default async function Page({
 
   return (
     <div className="flex flex-col h-full">
-      <header className="sticky top-0 z-20 bg-[var(--bg)] border-b border-[var(--border)] pt-[var(--safe-top)]">
-        <div className="flex items-center justify-between px-4 lg:px-6 h-14">
-          <h1 className="font-pixel text-sm font-bold text-[var(--accent)] accent-glow-text-sm tracking-widest uppercase">
-            ✦ To-do
-          </h1>
-          <div className="flex items-center gap-1 sm:gap-3">
-            <Link href="/docs" className="inline-flex items-center h-11 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors">
-              docs
-            </Link>
-            <Link href="/calendar" className="inline-flex items-center h-11 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors">
-              calendar
-            </Link>
-            <Link href="/recurring" className="inline-flex items-center h-9 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors">
-              repeat
-            </Link>
-            <Link href="/mail" className="inline-flex items-center h-9 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors">
-              mail
-            </Link>
-            <span className="hidden sm:inline text-xs text-[var(--text-dim)]">{session?.user?.name}</span>
-            <Settings />
-            <form action={async () => { "use server"; await signOut({ redirectTo: "/login" }) }} className="flex items-center">
-              <button
-                type="submit"
-                className="inline-flex items-center h-9 px-2 text-xs text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors"
-              >
-                logout
-              </button>
-            </form>
-          </div>
+      <AppHeader>
+        <div className="flex items-center gap-1 sm:gap-3">
+          <span className="hidden sm:inline text-xs text-[var(--text-dim)]">{session?.user?.name}</span>
+          <Settings />
+          <form action={async () => { "use server"; await signOut({ redirectTo: "/login" }) }} className="flex items-center">
+            <button
+              type="submit"
+              className="inline-flex items-center h-9 px-2 text-xs text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors"
+            >
+              logout
+            </button>
+          </form>
         </div>
-      </header>
+      </AppHeader>
 
       <HydrationCheck />
       <HomeScreenRedirect />

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useRef, useTransition, useEffect } from 'react';
-import { HomeLink } from '@/components/HomeLink';
+import { AppNav } from '@/components/AppHeader';
 import { MailFolder, Email, ComposeDraft, MailPage } from '@/types/mail';
 import { getFilteredEmails } from '@/lib/mockMailData';
 import { useMailShortcuts } from '@/hooks/useMailShortcuts';
@@ -453,37 +453,10 @@ export function MailManager({ initialEmails, initialSelectedId, initialNextPageT
   return (
     <div className="font-pixel flex flex-col h-dvh overflow-hidden bg-[var(--bg)] text-[var(--text)] select-none">
       {/* Top Bar Header */}
-      <header className="h-[calc(48px+var(--safe-top))] pt-[var(--safe-top)] bg-[var(--surface)] border-b border-[var(--border)] px-4 flex items-center justify-between flex-shrink-0">
-        <div className="flex items-center gap-4">
-          <HomeLink
-            className="text-xs font-pixel text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors flex items-center gap-1"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <line x1="19" y1="12" x2="5" y2="12" />
-              <polyline points="12 19 5 12 12 5" />
-            </svg>
-            <span>Tasks</span>
-          </HomeLink>
-          <span className="text-[var(--border-strong)]">|</span>
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-pixel font-bold text-[var(--accent)] tracking-wider">
-              ✦ MAIL
-            </span>
-          </div>
-        </div>
+      <header className="h-[calc(48px+var(--safe-top))] pt-[var(--safe-top)] bg-[var(--surface)] border-b border-[var(--border)] px-4 flex items-center justify-between gap-2 flex-shrink-0">
+        <AppNav />
 
-        <div className="flex items-center gap-4 text-xs font-pixel text-[var(--text-dim)]">
+        <div className="flex min-w-0 items-center gap-2 text-xs font-pixel text-[var(--text-dim)] md:gap-4">
           <span className="hidden md:inline">
             {activeSearch ? (
               <>Search: <strong className="text-[var(--text)]">{activeSearch}</strong></>
@@ -494,7 +467,7 @@ export function MailManager({ initialEmails, initialSelectedId, initialNextPageT
             )}
           </span>
           <select
-            className="md:hidden bg-[var(--bg)] border border-[var(--border-strong)] text-[var(--text)] uppercase px-2 py-1 focus:outline-none focus:border-[var(--accent)] max-w-[120px]"
+            className="min-w-0 md:hidden bg-[var(--bg)] border border-[var(--border-strong)] text-[var(--text)] uppercase px-2 py-1 focus:outline-none focus:border-[var(--accent)] max-w-[120px]"
             value={activeLabel ? `label:${activeLabel}` : `folder:${activeFolder}`}
             onChange={(e) => {
               const val = e.target.value;
@@ -523,7 +496,7 @@ export function MailManager({ initialEmails, initialSelectedId, initialNextPageT
           </select>
           <button
             onClick={() => handleOpenCompose()}
-            className="md:hidden flex items-center justify-center w-8 h-8 bg-[var(--accent)] text-white shadow-[2px_2px_0px_var(--accent-dark)]"
+            className="md:hidden flex shrink-0 items-center justify-center w-8 h-8 bg-[var(--accent)] text-white shadow-[2px_2px_0px_var(--accent-dark)]"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
           </button>

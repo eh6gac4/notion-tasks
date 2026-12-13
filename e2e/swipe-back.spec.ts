@@ -82,7 +82,7 @@ test.describe('各画面のスワイプバック', () => {
     await swipeBack(form)
     await expect(form).toBeHidden()
     await expect(page).toHaveURL(/\/recurring$/)
-    await swipeBack(page.getByRole('heading', { name: '✦ Recurring' }))
+    await swipeBack(page.getByRole('link', { name: 'repeat', exact: true }))
     await expect(page).toHaveURL(/\/$/)
   })
 

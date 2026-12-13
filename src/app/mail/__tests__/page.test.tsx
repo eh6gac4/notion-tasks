@@ -5,6 +5,8 @@ import { MailManager } from '@/components/mail/MailManager';
 import { getDefaultMailManagerProps } from '@/test/mailTestHelpers';
 import { INITIAL_MOCK_EMAILS } from '@/lib/mockMailData';
 
+vi.mock('next/navigation', () => ({ usePathname: () => '/mail' }));
+
 // src/app/actions.ts を vi.mock するテスト(TaskDetail.test.tsx 等)と同じパターン。
 // Server Action の中身(requireAuth → @/auth → next-auth)をテスト環境で評価すると
 // next/server の解決に失敗するため、モジュール境界でモックする。
@@ -30,7 +32,7 @@ describe('MailPage Orchestrator & Integration Suite', () => {
       render(<MailManager {...getDefaultMailManagerProps()} />);
 
       // Top bar header
-      expect(screen.getByText('✦ MAIL')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'mail', current: 'page' })).toHaveAttribute('href', '/mail');
 
       // Pane 1: Sidebar
       expect(screen.getByText('Inbox')).toBeInTheDocument();

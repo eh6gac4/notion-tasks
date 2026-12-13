@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { getTasksByIdsAction } from "@/app/actions"
+import { AppHeader } from "@/components/AppHeader"
 import { DocEditor } from "@/components/DocEditor"
 import { requireAuth } from "@/lib/require-auth"
 import { getDocStore } from "@/lib/store"
@@ -22,13 +23,12 @@ export default async function DocPage({
 
   return (
     <div className="flex flex-col h-full">
-      <header className="sticky top-0 z-20 bg-[var(--bg)] border-b border-[var(--border)] pt-[var(--safe-top)]">
-        <div className="flex items-center h-14 px-4 lg:px-6">
-          <Link href="/docs" className="inline-flex items-center h-11 text-xs font-pixel text-[var(--accent)]">
-            ← ドキュメント
-          </Link>
-        </div>
-      </header>
+      <AppHeader />
+      <div className="flex items-center border-b border-[var(--border)] px-4 lg:px-6">
+        <Link href="/docs" className="inline-flex items-center h-11 text-xs font-pixel text-[var(--accent)]">
+          ← ドキュメント
+        </Link>
+      </div>
       <DocEditor
         key={doc.id}
         initialDoc={doc}

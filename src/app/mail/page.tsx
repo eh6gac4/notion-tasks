@@ -1,8 +1,19 @@
+import type { ReactNode } from 'react';
+import { AppHeader } from '@/components/AppHeader';
 import { MailManager } from '@/components/mail/MailManager';
 import { fetchInitialMailDataAction, fetchMailBodyAction, searchMailsAction } from './actions';
 import { GoogleReauthScreen } from './GoogleReauthScreen';
 import { isRfc822MessageId } from '@/lib/mail-link';
 import { StatusScreen } from '@/components/StatusScreen';
+
+function MailStatus({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid h-dvh grid-rows-[auto_1fr]">
+      <AppHeader />
+      {children}
+    </div>
+  );
+}
 
 export default async function MailPage({
   searchParams,
@@ -13,7 +24,11 @@ export default async function MailPage({
   const data = await fetchInitialMailDataAction();
 
   if (data.reauthRequired) {
-    return <GoogleReauthScreen reason={reauth} />;
+    return (
+      <MailStatus>
+        <GoogleReauthScreen reason={reauth} />
+      </MailStatus>
+    );
   }
 
   let resolvedId = typeof messageId === 'string' && /^[a-f0-9]{10,32}$/i.test(messageId) ? messageId : undefined;
@@ -21,12 +36,17 @@ export default async function MailPage({
     const matches = await searchMailsAction(`rfc822msgid:${rfc822msgid}`);
     resolvedId = matches.emails[0]?.id;
     if (!resolvedId) {
-      return <StatusScreen
-        title="メールが見つかりません"
-        subtitle="MAIL NOT FOUND"
-        message="リンク先のメールが見つかりませんでした。削除済みか、連携中のアカウントに存在しない可能性があります。"
-        action={{ label: 'メール一覧へ', href: '/mail' }}
-      />;
+      return (
+        <MailStatus>
+          <StatusScreen
+            title="メールが見つかりません"
+            subtitle="MAIL NOT FOUND"
+            message="リンク先のメールが見つかりませんでした。削除済みか、連携中のアカウントに存在しない可能性があります。"
+            action={{ label: 'メール一覧へ', href: '/mail' }}
+            fullHeight={false}
+          />
+        </MailStatus>
+      );
     }
   }
   const selectedEmail = resolvedId
