@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { HomeLink } from "@/components/HomeLink"
+import { AppHeader } from "@/components/AppHeader"
 import { DocCreateButton } from "@/components/DocCreateButton"
 import { requireAuth } from "@/lib/require-auth"
 import { getDocStore } from "@/lib/store"
@@ -18,14 +18,7 @@ export default async function DocsPage({
 
   return (
     <div className="flex flex-col h-full">
-      <header className="sticky top-0 z-20 bg-[var(--bg)] border-b border-[var(--border)] pt-[var(--safe-top)]">
-        <div className="flex items-center justify-between h-14 px-4 lg:px-6">
-          <h1 className="font-pixel text-sm font-bold text-[var(--accent)] tracking-widest">ドキュメント</h1>
-          <HomeLink className="inline-flex items-center h-11 px-2 text-xs font-mono text-[var(--text-dim)] hover:text-[var(--accent)]">
-            tasks
-          </HomeLink>
-        </div>
-      </header>
+      <AppHeader />
 
       <main className="w-full max-w-3xl mx-auto p-4 space-y-4 lg:p-6">
         <DocCreateButton />

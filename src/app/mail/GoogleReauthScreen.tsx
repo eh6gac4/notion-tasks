@@ -18,6 +18,7 @@ export function GoogleReauthScreen({ reason }: { reason?: string }) {
       subtitle="— RE-AUTHORIZATION REQUIRED —"
       message={message}
       action={{ label: "Google と再連携する", href: "/api/google/authorize" }}
+      fullHeight={false}
     />
   )
 }
